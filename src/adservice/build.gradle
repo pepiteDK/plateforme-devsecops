@@ -47,6 +47,11 @@ dependencies {
                 "com.fasterxml.jackson.core:jackson-databind:${jacksonDatabindVersion}",
                 "io.netty:netty-tcnative-boringssl-static:2.0.84.Final"
     }
+
+    // Dépendances pour les tests unitaires JUnit 5
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation "io.grpc:grpc-inprocess:${grpcVersion}"
 }
 
 protobuf {
@@ -116,4 +121,16 @@ applicationDistribution.into('bin') {
     from(adService)
     from(adServiceClient)
     fileMode = 0755
+}
+
+// Configuration de l'exécution des tests avec JUnit 5
+tasks.named('test') {
+    useJUnitPlatform()
+}
+tasks.named('distZip') {
+    dependsOn tasks.named('compileTestJava')
+}
+
+tasks.named('distTar') {
+    dependsOn tasks.named('compileTestJava')
 }
