@@ -195,4 +195,17 @@ function main () {
    );
 }
 
-main();
+// Start the server only when this file is executed directly.
+// This prevents Jest from starting the gRPC server when importing it.
+if (require.main === module) {
+  main();
+}
+
+// Export functions for unit tests.
+module.exports = {
+  _carry,
+  getSupportedCurrencies,
+  convert,
+  check,
+  main
+};
