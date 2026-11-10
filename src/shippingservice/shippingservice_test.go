@@ -1,3 +1,4 @@
+
 // Copyright 2018 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,13 +22,15 @@ import (
 	"golang.org/x/net/context"
 
 	pb "github.com/GoogleCloudPlatform/microservices-demo/src/shippingservice/genproto"
+	"google.golang.org/grpc/codes"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/status"
 )
 
 // TestGetQuote is a basic check on the GetQuote RPC service.
 func TestGetQuote(t *testing.T) {
 	s := server{}
 
-	// A basic test case to test logic and protobuf interactions.
 	req := &pb.GetQuoteRequest{
 		Address: &pb.Address{
 			StreetAddress: "Muffin Man",
@@ -49,10 +52,12 @@ func TestGetQuote(t *testing.T) {
 
 	res, err := s.GetQuote(context.Background(), req)
 	if err != nil {
-		t.Errorf("TestGetQuote (%v) failed", err)
+		t.Fatalf("TestGetQuote failed: %v", err)
 	}
+
 	if res.CostUsd.GetUnits() != 8 || res.CostUsd.GetNanos() != 990000000 {
-		t.Errorf("TestGetQuote: Quote value '%d.%d' does not match expected '8.990000000'", res.CostUsd.GetUnits(), res.CostUsd.GetNanos())
+		t.Errorf("TestGetQuote: Quote value '%d.%d' does not match expected '8.990000000'",
+			res.CostUsd.GetUnits(), res.CostUsd.GetNanos())
 	}
 }
 
@@ -72,10 +77,12 @@ func TestGetQuoteEmptyCart(t *testing.T) {
 
 	res, err := s.GetQuote(context.Background(), req)
 	if err != nil {
-		t.Errorf("TestGetQuoteEmptyCart (%v) failed", err)
+		t.Fatalf("TestGetQuoteEmptyCart failed: %v", err)
 	}
+
 	if res.CostUsd.GetUnits() != 0 || res.CostUsd.GetNanos() != 0 {
-		t.Errorf("TestGetQuoteEmptyCart: expected zero quote for empty cart, got '%d.%d'", res.CostUsd.GetUnits(), res.CostUsd.GetNanos())
+		t.Errorf("TestGetQuoteEmptyCart: expected zero quote, got '%d.%d'",
+			res.CostUsd.GetUnits(), res.CostUsd.GetNanos())
 	}
 }
 
@@ -83,7 +90,6 @@ func TestGetQuoteEmptyCart(t *testing.T) {
 func TestShipOrder(t *testing.T) {
 	s := server{}
 
-	// A basic test case to test logic and protobuf interactions.
 	req := &pb.ShipOrderRequest{
 		Address: &pb.Address{
 			StreetAddress: "Muffin Man",
@@ -105,10 +111,12 @@ func TestShipOrder(t *testing.T) {
 
 	res, err := s.ShipOrder(context.Background(), req)
 	if err != nil {
-		t.Errorf("TestShipOrder (%v) failed", err)
+		t.Fatalf("TestShipOrder failed: %v", err)
 	}
+
 	if len(res.TrackingId) != 18 {
-		t.Errorf("TestShipOrder: Tracking ID is malformed - has %d characters, %d expected", len(res.TrackingId), 18)
+		t.Errorf("TestShipOrder: Tracking ID has %d characters, expected 18",
+			len(res.TrackingId))
 	}
 }
 
@@ -119,7 +127,7 @@ func TestTrackingIdFormat(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		id := CreateTrackingId("test-salt-value")
 		if !pattern.MatchString(id) {
-			t.Errorf("CreateTrackingId: '%s' does not match expected pattern '[A-Z]{2}-\\d+-\\d+'", id)
+			t.Errorf("CreateTrackingId: '%s' does not match expected pattern", id)
 		}
 	}
 }
@@ -127,12 +135,14 @@ func TestTrackingIdFormat(t *testing.T) {
 // TestTrackingIdUniqueness checks that generated IDs are not all identical.
 func TestTrackingIdUniqueness(t *testing.T) {
 	seen := make(map[string]bool)
+
 	for i := 0; i < 50; i++ {
 		id := CreateTrackingId("same-salt")
 		seen[id] = true
 	}
+
 	if len(seen) < 2 {
-		t.Errorf("CreateTrackingId: expected unique IDs but got %d distinct values out of 50", len(seen))
+		t.Errorf("CreateTrackingId: expected unique IDs but got %d distinct values", len(seen))
 	}
 }
 
@@ -154,6 +164,7 @@ func TestCreateQuoteFromFloat(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			q := CreateQuoteFromFloat(tc.value)
+
 			if q.Dollars != tc.dollars || q.Cents != tc.cents {
 				t.Errorf("CreateQuoteFromFloat(%v) = $%d.%d, want $%d.%d",
 					tc.value, q.Dollars, q.Cents, tc.dollars, tc.cents)
@@ -179,8 +190,10 @@ func TestCreateQuoteFromCount(t *testing.T) {
 func TestGetRandomLetterCode(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		code := getRandomLetterCode()
+
 		if code < 65 || code > 90 {
-			t.Errorf("getRandomLetterCode: got %d (%c), expected range 65-90 (A-Z)", code, code)
+			t.Errorf("getRandomLetterCode: got %d (%c), expected range 65-90",
+				code, code)
 		}
 	}
 }
@@ -189,8 +202,9 @@ func TestGetRandomLetterCode(t *testing.T) {
 func TestGetRandomNumber(t *testing.T) {
 	for _, digits := range []int{1, 3, 5, 7, 10} {
 		result := getRandomNumber(digits)
+
 		if len(result) != digits {
-			t.Errorf("getRandomNumber(%d) = '%s' (len %d), expected length %d",
+			t.Errorf("getRandomNumber(%d) = '%s' (length %d), expected %d",
 				digits, result, len(result), digits)
 		}
 	}
@@ -200,7 +214,65 @@ func TestGetRandomNumber(t *testing.T) {
 func TestQuoteString(t *testing.T) {
 	q := Quote{Dollars: 8, Cents: 99}
 	expected := "$8.99"
+
 	if q.String() != expected {
 		t.Errorf("Quote.String() = '%s', want '%s'", q.String(), expected)
+	}
+}
+
+// TestGetQuoteCurrencyCode verifies that the quote uses USD.
+func TestGetQuoteCurrencyCode(t *testing.T) {
+	s := server{}
+
+	req := &pb.GetQuoteRequest{
+		Items: []*pb.CartItem{
+			{
+				ProductId: "product-1",
+				Quantity:  2,
+			},
+		},
+	}
+
+	res, err := s.GetQuote(context.Background(), req)
+	if err != nil {
+		t.Fatalf("GetQuote returned an error: %v", err)
+	}
+
+	if res.CostUsd.GetCurrencyCode() != "USD" {
+		t.Errorf("Expected currency USD, got %s",
+			res.CostUsd.GetCurrencyCode())
+	}
+}
+
+// TestCheck verifies that the health check returns SERVING.
+func TestCheck(t *testing.T) {
+	s := server{}
+
+	res, err := s.Check(
+		context.Background(),
+		&healthpb.HealthCheckRequest{},
+	)
+
+	if err != nil {
+		t.Fatalf("Check returned an error: %v", err)
+	}
+
+	if res.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		t.Errorf("Expected SERVING, got %v", res.GetStatus())
+	}
+}
+
+// TestWatch verifies that Watch returns UNIMPLEMENTED.
+func TestWatch(t *testing.T) {
+	s := server{}
+
+	err := s.Watch(&healthpb.HealthCheckRequest{}, nil)
+
+	if err == nil {
+		t.Fatal("Expected UNIMPLEMENTED error, got nil")
+	}
+
+	if status.Code(err) != codes.Unimplemented {
+		t.Errorf("Expected UNIMPLEMENTED, got %v", status.Code(err))
 	}
 }
