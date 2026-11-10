@@ -1,3 +1,4 @@
+
 // Copyright 2023 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,6 +22,7 @@ import (
 
 	pb "github.com/GoogleCloudPlatform/microservices-demo/src/productcatalogservice/genproto"
 	"google.golang.org/grpc/codes"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 )
 
@@ -97,5 +99,71 @@ func TestSearchProducts(t *testing.T) {
 	}
 	if got, want := len(products.Results), 2; got != want {
 		t.Errorf("got %d, want %d", got, want)
+	}
+}
+
+func TestSearchProductsNoResults(t *testing.T) {
+	products, err := mockProductCatalog.SearchProducts(context.Background(),
+		&pb.SearchProductsRequest{Query: "inexistant"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(products.Results); got != 0 {
+		t.Errorf("got %d results, want 0", got)
+	}
+}
+
+func TestSearchProductsCaseInsensitive(t *testing.T) {
+	products, err := mockProductCatalog.SearchProducts(context.Background(),
+		&pb.SearchProductsRequest{Query: "ALPHA"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := len(products.Results), 2; got != want {
+		t.Errorf("got %d results, want %d", got, want)
+	}
+}
+
+func TestSearchProductsByDescription(t *testing.T) {
+	product := mockProductCatalog.catalog.Products[0]
+	originalDescription := product.Description
+	product.Description = "Comfortable running shoes"
+
+	defer func() {
+		product.Description = originalDescription
+	}()
+
+	products, err := mockProductCatalog.SearchProducts(context.Background(),
+		&pb.SearchProductsRequest{Query: "running"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := len(products.Results), 1; got != want {
+		t.Errorf("got %d results, want %d", got, want)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	response, err := mockProductCatalog.Check(context.Background(),
+		&healthpb.HealthCheckRequest{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := response.Status, healthpb.HealthCheckResponse_SERVING; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestWatchUnimplemented(t *testing.T) {
+	err := mockProductCatalog.Watch(
+		&healthpb.HealthCheckRequest{},
+		nil,
+	)
+	if got, want := status.Code(err), codes.Unimplemented; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
