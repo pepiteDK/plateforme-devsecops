@@ -1,5 +1,6 @@
+
 pipeline {
-// Déclenchement d'une nouvelle execution du pipeline
+    // Déclenchement d'une nouvelle execution du pipeline
     agent any
 
     options {
@@ -11,6 +12,14 @@ pipeline {
         stage('Checkout GitHub') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('Tests unitaires - Adservice') {
+            steps {
+                dir('src/adservice') {
+                    sh './gradlew test --rerun-tasks --no-daemon'
+                }
             }
         }
 
