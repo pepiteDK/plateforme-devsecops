@@ -15,21 +15,25 @@ pipeline {
             }
         }
 
-       
-        stage('Tests unitaires - Adservice') {
+     stage('Tests unitaires - Adservice') {
     steps {
-        sh '''
-            docker run --rm \
-                --user 984:981 \
-                -e GRADLE_USER_HOME=/tmp/gradle-home \
-                -v "$WORKSPACE/src/adservice:/workspace" \
-                -w /workspace \
-                eclipse-temurin:21-jdk \
-                ./gradlew test --rerun-tasks --no-daemon
-        '''
+        script {
+            def uid = sh(script: 'id -u', returnStdout: true).trim()
+            def gid = sh(script: 'id -g', returnStdout: true).trim()
+            def cacheDir = "${env.JENKINS_HOME}/gradle-cache-adservice"
+
+            sh "mkdir -p ${cacheDir}"
+
+            docker.image('eclipse-temurin:21-jdk').inside(
+                "--user ${uid}:${gid} -e GRADLE_USER_HOME=/gradle-cache -v ${cacheDir}:/gradle-cache"
+            ) {
+                dir('src/adservice') {
+                    sh './gradlew test --rerun-tasks --no-daemon'
+                }
+            }
+        }
     }
 }
-
 
         stage('Analyse SonarQube') {
             steps {
