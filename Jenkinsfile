@@ -15,13 +15,21 @@ pipeline {
             }
         }
 
+       
         stage('Tests unitaires - Adservice') {
-            steps {
-                dir('src/adservice') {
-                    sh './gradlew test --rerun-tasks --no-daemon'
-                }
-            }
-        }
+    steps {
+        sh '''
+            docker run --rm \
+                --user 984:981 \
+                -e GRADLE_USER_HOME=/tmp/gradle-home \
+                -v "$WORKSPACE/src/adservice:/workspace" \
+                -w /workspace \
+                eclipse-temurin:21-jdk \
+                ./gradlew test --rerun-tasks --no-daemon
+        '''
+    }
+}
+
 
         stage('Analyse SonarQube') {
             steps {
