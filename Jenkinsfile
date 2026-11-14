@@ -28,7 +28,7 @@ pipeline {
                 "--user ${uid}:${gid} -e GRADLE_USER_HOME=/gradle-cache -v ${cacheDir}:/gradle-cache"
             ) {
                 dir('src/adservice') {
-                    sh './gradlew test --rerun-tasks --no-daemon'
+                  sh './gradlew test classes --rerun-tasks --no-daemon'
                 }
             }
         }
