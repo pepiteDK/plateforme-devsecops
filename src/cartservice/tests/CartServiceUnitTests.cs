@@ -12,7 +12,7 @@ namespace cartservice.tests
         public async Task AddItem_DelegatesRequestToCartStore()
         {
             var fakeStore = new FakeCartStore();
-            var service = new CartService(fakeStore);
+            var service = new cartservice.services.CartService(fakeStore);
 
             var request = new AddItemRequest
             {
@@ -52,7 +52,7 @@ namespace cartservice.tests
                 CartToReturn = expectedCart
             };
 
-            var service = new CartService(fakeStore);
+            var service = new cartservice.services.CartService(fakeStore);
 
             var result = await service.GetCart(
                 new GetCartRequest { UserId = "user-123" },
@@ -67,7 +67,7 @@ namespace cartservice.tests
         public async Task EmptyCart_DelegatesToCartStore()
         {
             var fakeStore = new FakeCartStore();
-            var service = new CartService(fakeStore);
+            var service = new cartservice.services.CartService(fakeStore);
 
             var result = await service.EmptyCart(
                 new EmptyCartRequest { UserId = "user-123" },
