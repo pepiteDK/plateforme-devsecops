@@ -45,7 +45,7 @@ pipeline {
                     sh "mkdir -p ${cacheDir}"
 
                     docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(
-                        "--user ${uid}:${gid} -e NUGET_PACKAGES=/nuget-cache -v ${cacheDir}:/nuget-cache"
+                        "--user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${cacheDir}:/nuget-cache"
                     ) {
                         dir('src/cartservice') {
                             sh 'dotnet test tests/cartservice.tests.csproj --configuration Release'
