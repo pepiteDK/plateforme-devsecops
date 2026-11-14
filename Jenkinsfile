@@ -55,6 +55,26 @@ pipeline {
             }
         }
 
+        stage('Tests unitaires - Checkoutservice') {
+    steps {
+        script {
+            def uid = sh(script: 'id -u', returnStdout: true).trim()
+            def gid = sh(script: 'id -g', returnStdout: true).trim()
+            def cacheDir = "${env.JENKINS_HOME}/go-cache-checkoutservice"
+
+            sh "mkdir -p ${cacheDir}"
+
+            def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+            docker.image('golang:1.27.1').inside(dockerArgs) {
+                dir('src/checkoutservice') {
+                    sh 'go test -count=1 ./...'
+                }
+            }
+        }
+    }
+}
+
         stage('Analyse SonarQube') {
             steps {
                 script {
