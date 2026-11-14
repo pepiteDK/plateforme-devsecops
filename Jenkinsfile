@@ -1,4 +1,3 @@
-
 pipeline {
     // Déclenchement d'une nouvelle execution du pipeline
     agent any
