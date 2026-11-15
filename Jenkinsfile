@@ -116,7 +116,7 @@ pipeline {
 
                     testImage.inside(dockerArgs) {
                         dir('src/emailservice/test') {
-                            sh 'python -m pytest test_email_server.py -v'
+                            sh 'python -m pytest src/emailservice/testtest_email_server.py -v'
                         }
                     }
                 }
