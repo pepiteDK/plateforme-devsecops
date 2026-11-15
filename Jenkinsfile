@@ -74,29 +74,31 @@ pipeline {
                 }
             }
         }
+stage('Tests unitaires - Currencyservice') {
+    steps {
+        script {
+            def uid = sh(script: 'id -u', returnStdout: true).trim()
+            def gid = sh(script: 'id -g', returnStdout: true).trim()
+            def cacheDir = "${env.JENKINS_HOME}/npm-cache-currencyservice"
 
-        stage('Tests unitaires - Currencyservice') {
-            steps {
-                script {
-                    def uid = sh(script: 'id -u', returnStdout: true).trim()
-                    def gid = sh(script: 'id -g', returnStdout: true).trim()
-                    def cacheDir = "${env.JENKINS_HOME}/npm-cache-currencyservice"
+            sh "mkdir -p ${cacheDir}"
 
-                    sh "mkdir -p ${cacheDir}"
+            def testImage = docker.build(
+                'currency-test:latest',
+                '-f Dockerfile.currency-test .'
+            )
 
-                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+            def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
 
-                    docker.image('node:24.20.0-alpine').inside(dockerArgs) {
-                        sh 'apk add --no-cache python3 make g++'
-
-                        dir('src/currencyservice') {
-                            sh 'npm ci'
-                            sh 'npm test'
-                        }
-                    }
+            testImage.inside(dockerArgs) {
+                dir('src/currencyservice') {
+                    sh 'npm ci'
+                    sh 'npm test'
                 }
             }
         }
+    }
+}
 
         stage('Analyse SonarQube') {
             steps {
