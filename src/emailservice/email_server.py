@@ -55,8 +55,9 @@ class BaseEmailService(demo_pb2_grpc.EmailServiceServicer):
       status=health_pb2.HealthCheckResponse.SERVING)
   
   def Watch(self, request, context):
-    return health_pb2.HealthCheckResponse(
-      status=health_pb2.HealthCheckResponse.UNIMPLEMENTED)
+    context.abort(
+      grpc.StatusCode.UNIMPLEMENTED,
+      'Method not implemented')
 
 class EmailService(BaseEmailService):
   def __init__(self):

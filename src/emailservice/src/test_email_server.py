@@ -2,6 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import grpc
+
 import demo_pb2
 from grpc_health.v1 import health_pb2
 
@@ -18,10 +20,14 @@ def test_check_returns_serving():
 
 def test_watch_returns_unimplemented():
     service = DummyEmailService()
+    context = Mock()
 
-    response = service.Watch(None, None)
+    service.Watch(None, context)
 
-    assert response.status == health_pb2.HealthCheckResponse.UNIMPLEMENTED
+    context.abort.assert_called_once_with(
+        grpc.StatusCode.UNIMPLEMENTED,
+        'Method not implemented'
+    )
 
 
 def test_send_order_confirmation_returns_empty():
