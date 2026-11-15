@@ -1,6 +1,5 @@
 
 pipeline {
-    // Déclenchement d'une nouvelle execution du pipeline
     agent any
 
     options {
@@ -9,12 +8,14 @@ pipeline {
 
     stages {
 
+        // 1. Récupération du code source
         stage('Checkout GitHub') {
             steps {
                 checkout scm
             }
         }
 
+        // 2. Tests unitaires - Adservice
         stage('Tests unitaires - Adservice') {
             steps {
                 script {
@@ -35,6 +36,7 @@ pipeline {
             }
         }
 
+        // 3. Tests unitaires - Cartservice
         stage('Tests unitaires - Cartservice') {
             steps {
                 script {
@@ -55,6 +57,7 @@ pipeline {
             }
         }
 
+        // 4. Tests unitaires - Checkoutservice
         stage('Tests unitaires - Checkoutservice') {
             steps {
                 script {
@@ -75,6 +78,7 @@ pipeline {
             }
         }
 
+        // 5. Tests unitaires - Currencyservice
         stage('Tests unitaires - Currencyservice') {
             steps {
                 script {
@@ -92,7 +96,7 @@ pipeline {
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
 
                     testImage.inside(dockerArgs) {
-                        dir('src/currencyservice/test') {
+                        dir('src/currencyservice') {
                             sh 'npm ci'
                             sh 'npm test'
                         }
@@ -101,6 +105,7 @@ pipeline {
             }
         }
 
+        // 6. Tests unitaires - Emailservice
         stage('Tests unitaires - Emailservice') {
             steps {
                 script {
@@ -123,6 +128,28 @@ pipeline {
             }
         }
 
+        // 7. Tests unitaires - Frontend
+        stage('Tests unitaires - Frontend') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-frontend"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/frontend') {
+                            sh 'go test -count=1 ./...'
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Analyse SonarQube
         stage('Analyse SonarQube') {
             steps {
                 script {
