@@ -7,7 +7,7 @@ const {
   getSupportedCurrencies,
   convert,
   check
-} = require('./server');
+} = require('../server');
 
 describe('Currency Service Unit Tests', () => {
 

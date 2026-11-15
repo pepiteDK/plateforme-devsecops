@@ -74,23 +74,23 @@ pipeline {
                 }
             }
         }
-      
+
         stage('Tests unitaires - Currencyservice') {
             steps {
                 script {
                     def uid = sh(script: 'id -u', returnStdout: true).trim()
                     def gid = sh(script: 'id -g', returnStdout: true).trim()
                     def cacheDir = "${env.JENKINS_HOME}/npm-cache-currencyservice"
-        
+
                     sh "mkdir -p ${cacheDir}"
-        
+
                     def testImage = docker.build(
                         'currency-test:latest',
-                        '-f Dockerfile.currency-test .'
+                        '-f src/currencyservice/Dockerfile.test .'
                     )
-        
+
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
-        
+
                     testImage.inside(dockerArgs) {
                         dir('src/currencyservice') {
                             sh 'npm ci'
