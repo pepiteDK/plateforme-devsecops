@@ -1,3 +1,4 @@
+
 pipeline {
     // Déclenchement d'une nouvelle execution du pipeline
     agent any
@@ -76,15 +77,25 @@ pipeline {
 
         stage('Tests unitaires - Currencyservice') {
             steps {
-                docker.image('node:24.20.0-alpine').inside {
-                    dir('src/currencyservice') {
-                        sh 'npm ci'
-                        sh 'npm test'
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/npm-cache-currencyservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+
+                    docker.image('node:24.20.0-alpine').inside(dockerArgs) {
+                        dir('src/currencyservice') {
+                            sh 'npm ci'
+                            sh 'npm test'
+                        }
                     }
                 }
             }
         }
-        
+
         stage('Analyse SonarQube') {
             steps {
                 script {
