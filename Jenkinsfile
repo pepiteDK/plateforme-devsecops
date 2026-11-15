@@ -109,14 +109,14 @@ pipeline {
 
                     def testImage = docker.build(
                         'emailservice-test:latest',
-                        '-f src/emailservice/Dockerfile.test .'
+                        '-f src/emailservice/test/Dockerfile.test .'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
 
                     testImage.inside(dockerArgs) {
                         dir('src/emailservice') {
-                            sh 'python -m pytest src/test_email_server.py -v'
+                            sh 'python -m pytest src/test/test_email_server.py -v'
                         }
                     }
                 }
