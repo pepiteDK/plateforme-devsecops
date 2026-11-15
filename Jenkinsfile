@@ -86,13 +86,13 @@ pipeline {
 
                     def testImage = docker.build(
                         'currency-test:latest',
-                        '-f src/currencyservice/Dockerfile.test .'
+                        '-f src/currencyservice/test/Dockerfile.test .'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
 
                     testImage.inside(dockerArgs) {
-                        dir('src/currencyservice') {
+                        dir('src/currencyservice/test') {
                             sh 'npm ci'
                             sh 'npm test'
                         }
