@@ -72,6 +72,17 @@ pipeline {
                 }
             }
         }
+    }  
+}
+
+        stage('Tests unitaires - Currencyservice') {
+    steps {
+        docker.image('node:24.20.0-alpine').inside {
+            dir('src/currencyservice') {
+                sh 'npm ci'
+                sh 'npm test'
+            }
+        }
     }
 }
 
