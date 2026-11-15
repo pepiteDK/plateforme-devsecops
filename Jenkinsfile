@@ -115,7 +115,7 @@ pipeline {
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
 
                     testImage.inside(dockerArgs) {
-                        dir('src/emailservice') {
+                        dir('src/emailservice/test') {
                             sh 'python -m pytest src/test/test_email_server.py -v'
                         }
                     }
