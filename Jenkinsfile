@@ -87,6 +87,8 @@ pipeline {
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
 
                     docker.image('node:24.20.0-alpine').inside(dockerArgs) {
+                        sh 'apk add --no-cache python3 make g++'
+
                         dir('src/currencyservice') {
                             sh 'npm ci'
                             sh 'npm test'
