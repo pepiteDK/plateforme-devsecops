@@ -1,4 +1,3 @@
-
 pipeline {
     // Déclenchement d'une nouvelle execution du pipeline
     agent any
@@ -24,9 +23,9 @@ pipeline {
 
                     sh "mkdir -p ${cacheDir}"
 
-                    docker.image('eclipse-temurin:21-jdk').inside(
-                        "--user ${uid}:${gid} -e GRADLE_USER_HOME=/gradle-cache -v ${cacheDir}:/gradle-cache"
-                    ) {
+                    def dockerArgs = "--user ${uid}:${gid} -e GRADLE_USER_HOME=/gradle-cache -v ${cacheDir}:/gradle-cache"
+
+                    docker.image('eclipse-temurin:21-jdk').inside(dockerArgs) {
                         dir('src/adservice') {
                             sh './gradlew test classes --rerun-tasks --no-daemon'
                         }
@@ -44,9 +43,9 @@ pipeline {
 
                     sh "mkdir -p ${cacheDir}"
 
-                    docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(
-                        "--user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${cacheDir}:/nuget-cache"
-                    ) {
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${cacheDir}:/nuget-cache"
+
+                    docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(dockerArgs) {
                         dir('src/cartservice') {
                             sh 'dotnet test tests/cartservice.tests.csproj --configuration Release'
                         }
@@ -56,36 +55,36 @@ pipeline {
         }
 
         stage('Tests unitaires - Checkoutservice') {
-    steps {
-        script {
-            def uid = sh(script: 'id -u', returnStdout: true).trim()
-            def gid = sh(script: 'id -g', returnStdout: true).trim()
-            def cacheDir = "${env.JENKINS_HOME}/go-cache-checkoutservice"
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-checkoutservice"
 
-            sh "mkdir -p ${cacheDir}"
+                    sh "mkdir -p ${cacheDir}"
 
-            def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-            docker.image('golang:1.27.1').inside(dockerArgs) {
-                dir('src/checkoutservice') {
-                    sh 'go test -count=1 ./...'
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/checkoutservice') {
+                            sh 'go test -count=1 ./...'
+                        }
+                    }
                 }
             }
         }
-    }  
-}
 
         stage('Tests unitaires - Currencyservice') {
-    steps {
-        docker.image('node:24.20.0-alpine').inside {
-            dir('src/currencyservice') {
-                sh 'npm ci'
-                sh 'npm test'
+            steps {
+                docker.image('node:24.20.0-alpine').inside {
+                    dir('src/currencyservice') {
+                        sh 'npm ci'
+                        sh 'npm test'
+                    }
+                }
             }
         }
-    }
-}
-
+        
         stage('Analyse SonarQube') {
             steps {
                 script {
