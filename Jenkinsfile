@@ -101,6 +101,28 @@ pipeline {
             }
         }
 
+        stage('Tests unitaires - Emailservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+
+                    def testImage = docker.build(
+                        'emailservice-test:latest',
+                        '-f src/emailservice/Dockerfile.test .'
+                    )
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
+
+                    testImage.inside(dockerArgs) {
+                        dir('src/emailservice') {
+                            sh 'python -m pytest src/test_email_server.py -v'
+                        }
+                    }
+                }
+            }
+        }
+
         stage('Analyse SonarQube') {
             steps {
                 script {
