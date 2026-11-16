@@ -70,7 +70,7 @@ pipeline {
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
                     docker.image('golang:1.27.1').inside(dockerArgs) {
-                        dir('src/checkoutservice/test') {
+                        dir('src/checkoutservice') {
                             sh 'go test -count=1 ./...'
                         }
                     }
