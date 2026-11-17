@@ -148,34 +148,49 @@ pipeline {
             }
         }
 
-                // 8. Tests unitaires - Loadgenerator
+             
+        // 8. Tests unitaires - Loadgenerator
         stage('Tests unitaires - Loadgenerator') {
             steps {
                 script {
-                    docker.image('python:3.14.7-alpine').inside('--user root') {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+
+                    def testImage = docker.build(
+                        'loadgenerator-test:latest',
+                        '-f src/loadgenerator/test/Dockerfile.test .'
+                    )
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
+
+                    testImage.inside(dockerArgs) {
                         dir('src/loadgenerator') {
-                            sh 'apk add --no-cache gcc musl-dev python3-dev linux-headers'
-                            sh 'pip install -r requirements.txt'
                             sh 'python -m pytest test/test_locustfile.py -v'
                         }
                     }
                 }
             }
         }
-          
-          // 9. Tests unitaires - Paymentservice
+        
+        // 9. Tests unitaires - Paymentservice
         stage('Tests unitaires - Paymentservice') {
             steps {
                 script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
                     def cacheDir = "${env.JENKINS_HOME}/npm-cache-paymentservice"
 
                     sh "mkdir -p ${cacheDir}"
 
-                    def dockerArgs = "--user root -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+                    def testImage = docker.build(
+                        'paymentservice-test:latest',
+                        '-f src/paymentservice/test/Dockerfile.test .'
+                    )
 
-                    docker.image('node:24.20.0-alpine').inside(dockerArgs) {
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+
+                    testImage.inside(dockerArgs) {
                         dir('src/paymentservice') {
-                            sh 'apk add --no-cache python3 make g++'
                             sh 'npm ci'
                             sh 'npm test'
                         }
@@ -183,7 +198,6 @@ pipeline {
                 }
             }
         }
-
 
         // 10. Tests unitaires - Product Catalog Service
         stage('Tests unitaires - Product Catalog Service') {

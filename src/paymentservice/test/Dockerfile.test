@@ -1,0 +1,5 @@
+FROM node:24.20.0-alpine
+
+RUN apk add --no-cache python3 make g++
+
+ENV npm_config_nodedir=/usr/local
