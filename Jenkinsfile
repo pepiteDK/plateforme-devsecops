@@ -172,7 +172,7 @@ pipeline {
             }
         }
         
-        // 9. Tests unitaires - Paymentservice
+               // 9. Tests unitaires - Paymentservice
         stage('Tests unitaires - Paymentservice') {
             steps {
                 script {
@@ -188,6 +188,12 @@ pipeline {
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+
+                    docker.image('node:24.20.0-alpine').inside('--user root') {
+                        dir('src/paymentservice') {
+                            sh 'rm -rf node_modules'
+                        }
+                    }
 
                     testImage.inside(dockerArgs) {
                         dir('src/paymentservice') {
