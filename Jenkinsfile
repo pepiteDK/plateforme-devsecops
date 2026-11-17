@@ -149,7 +149,30 @@ pipeline {
             }
         }
 
-        // 8. Analyse SonarQube
+        // 8. loadgenerator
+                // Tests unitaires - Loadgenerator
+        stage('Tests unitaires - Loadgenerator') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/pip-cache-loadgenerator"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home -e PIP_CACHE_DIR=/pip-cache -v ${cacheDir}:/pip-cache"
+
+                    docker.image('python:3.14.7-alpine').inside(dockerArgs) {
+                        dir('src/loadgenerator') {
+                            sh 'pip install -r requirements.txt'
+                            sh 'python -m pytest test/test_locustfile.py -v'
+                        }
+                    }
+                }
+            }
+        }
+
+        // 12. Analyse SonarQube
         stage('Analyse SonarQube') {
             steps {
                 script {
