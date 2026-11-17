@@ -148,20 +148,20 @@ pipeline {
             }
         }
 
-        // 8. Tests unitaires - Loadgenerator
-      stage('Tests unitaires - Loadgenerator') {
-         steps {
-             script {
-                docker.image('python:3.14.7-alpine').inside('--user root') {
-                dir('src/loadgenerator') {
-                    sh 'apk add --no-cache gcc musl-dev python3-dev linux-headers'
-                    sh 'pip install -r requirements.txt'
-                    sh 'python -m pytest test/test_locustfile.py -v'
+                // 8. Tests unitaires - Loadgenerator
+        stage('Tests unitaires - Loadgenerator') {
+            steps {
+                script {
+                    docker.image('python:3.14.7-alpine').inside('--user root') {
+                        dir('src/loadgenerator') {
+                            sh 'apk add --no-cache gcc musl-dev python3-dev linux-headers'
+                            sh 'pip install -r requirements.txt'
+                            sh 'python -m pytest test/test_locustfile.py -v'
+                        }
+                    }
                 }
             }
         }
-    }
-}
           
           // 9. Tests unitaires - Paymentservice
         stage('Tests unitaires - Paymentservice') {
@@ -183,6 +183,29 @@ pipeline {
                 }
             }
         }
+
+
+        // 10. Tests unitaires - Product Catalog Service
+        stage('Tests unitaires - Product Catalog Service') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-productcatalogservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/productcatalogservice') {
+                            sh 'go test -count=1 ./...'
+                        }
+                    }
+                }
+            }
+        }
+
 
         // 12. Analyse SonarQube
         stage('Analyse SonarQube') {
