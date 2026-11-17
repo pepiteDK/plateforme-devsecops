@@ -149,19 +149,19 @@ pipeline {
         }
 
         // 8. Tests unitaires - Loadgenerator
-        stage('Tests unitaires - Loadgenerator') {
-            steps {
-                script {
-                    docker.image('python:3.14.7-alpine').inside() {
-                        dir('src/loadgenerator') {
-                            sh 'apk add --no-cache gcc musl-dev python3-dev linux-headers'
-                            sh 'pip install -r requirements.txt'
-                            sh 'python -m pytest test/test_locustfile.py -v'
-                        }
-                    }
+      stage('Tests unitaires - Loadgenerator') {
+         steps {
+             script {
+                docker.image('python:3.14.7-alpine').inside('--user root') {
+                dir('src/loadgenerator') {
+                    sh 'apk add --no-cache gcc musl-dev python3-dev linux-headers'
+                    sh 'pip install -r requirements.txt'
+                    sh 'python -m pytest test/test_locustfile.py -v'
                 }
             }
         }
+    }
+}
 
         // 12. Analyse SonarQube
         stage('Analyse SonarQube') {
