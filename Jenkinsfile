@@ -149,8 +149,8 @@ pipeline {
             }
         }
 
-        // 8. loadgenerator
-                // Tests unitaires - Loadgenerator
+        // 8.  Tests unitaires - loadgenerator
+               
         stage('Tests unitaires - Loadgenerator') {
             steps {
                 script {
@@ -164,6 +164,7 @@ pipeline {
 
                     docker.image('python:3.14.7-alpine').inside(dockerArgs) {
                         dir('src/loadgenerator') {
+                            sh 'apk add --no-cache gcc musl-dev python3-dev linux-headers'
                             sh 'pip install -r requirements.txt'
                             sh 'python -m pytest test/test_locustfile.py -v'
                         }
