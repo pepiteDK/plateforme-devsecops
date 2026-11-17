@@ -1,8 +1,8 @@
 
-jest.mock('./charge', () => jest.fn());
+jest.mock('../charge', () => jest.fn());
 
-const HipsterShopServer = require('./server');
-const charge = require('./charge');
+const HipsterShopServer = require('../server');
+const charge = require('../charge');
 
 describe('Payment Service - gRPC Handlers', () => {
   beforeEach(() => {

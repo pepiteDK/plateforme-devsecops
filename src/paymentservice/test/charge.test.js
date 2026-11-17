@@ -4,7 +4,7 @@ jest.mock('uuid', () => ({
   v4: jest.fn()
 }));
 
-const charge = require('./charge');
+const charge = require('../charge');
 const cardValidator = require('simple-card-validator');
 const { v4: uuidv4 } = require('uuid');
 
