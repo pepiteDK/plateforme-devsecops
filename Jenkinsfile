@@ -162,6 +162,27 @@ pipeline {
         }
     }
 }
+          
+          // 9. Tests unitaires - Paymentservice
+        stage('Tests unitaires - Paymentservice') {
+            steps {
+                script {
+                    def cacheDir = "${env.JENKINS_HOME}/npm-cache-paymentservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user root -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+
+                    docker.image('node:24.20.0-alpine').inside(dockerArgs) {
+                        dir('src/paymentservice') {
+                            sh 'apk add --no-cache python3 make g++'
+                            sh 'npm ci'
+                            sh 'npm test'
+                        }
+                    }
+                }
+            }
+        }
 
         // 12. Analyse SonarQube
         stage('Analyse SonarQube') {
