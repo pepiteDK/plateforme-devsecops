@@ -229,7 +229,7 @@ pipeline {
 
                     def testImage = docker.build(
                         'recommendationservice-test:latest',
-                        '-f src/recommendationservice/test/Dockerfile.test .'
+                        '--no-cache -f src/recommendationservice/test/Dockerfile.test .'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
