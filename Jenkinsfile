@@ -226,6 +226,29 @@ pipeline {
             }
         }
 
+         // 11. Tests unitaires - Recommendationservice
+        stage('Tests unitaires - Recommendationservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+
+                    def testImage = docker.build(
+                        'recommendationservice-test:latest',
+                        '-f src/recommendationservice/test/Dockerfile.test .'
+                    )
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
+
+                    testImage.inside(dockerArgs) {
+                        dir('src/recommendationservice') {
+                            sh 'python -m pytest test/test_recommendation_server.py -v'
+                        }
+                    }
+                }
+            }
+        }
+
 
         // 12. Analyse SonarQube
         stage('Analyse SonarQube') {
