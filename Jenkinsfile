@@ -243,7 +243,28 @@ pipeline {
             }
         }
 
-        // 12. Analyse SonarQube
+          // 12. Tests unitaires - Shippingservice
+        stage('Tests unitaires - Shippingservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-shippingservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/shippingservice') {
+                            sh 'cp test/shippingservice_test.go shippingservice_test.go && go test -count=1'
+                        }
+                    }
+                }
+            }
+        }
+
+        // 13. Analyse SonarQube
         stage('Analyse SonarQube') {
             steps {
                 script {
