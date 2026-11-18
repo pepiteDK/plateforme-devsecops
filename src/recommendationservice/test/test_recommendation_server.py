@@ -1,4 +1,5 @@
 
+import grpc
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -119,12 +120,13 @@ class TestRecommendationService(unittest.TestCase):
 
     def test_watch_returns_unimplemented_status(self):
         request = health_pb2.HealthCheckRequest()
+        context = Mock()
 
-        response = self.service.Watch(request, Mock())
+        self.service.Watch(request, context)
 
-        self.assertEqual(
-            response.status,
-            health_pb2.HealthCheckResponse.UNIMPLEMENTED
+        context.abort.assert_called_once_with(
+            grpc.StatusCode.UNIMPLEMENTED,
+            "Watch method is not implemented"
         )
 
 

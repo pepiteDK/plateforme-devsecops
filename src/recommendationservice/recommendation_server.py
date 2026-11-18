@@ -90,8 +90,10 @@ class RecommendationService(demo_pb2_grpc.RecommendationServiceServicer):
             status=health_pb2.HealthCheckResponse.SERVING)
 
     def Watch(self, request, context):
-        return health_pb2.HealthCheckResponse(
-            status=health_pb2.HealthCheckResponse.UNIMPLEMENTED)
+        context.abort(
+            grpc.StatusCode.UNIMPLEMENTED,
+            "Watch method is not implemented"
+        )
 
 
 if __name__ == "__main__":
