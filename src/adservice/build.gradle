@@ -181,3 +181,49 @@ tasks.named('jacocoTestReport') {
         ])
     }))
 }
+
+// Rapport JaCoCo pour les tests d'intégration
+tasks.register('jacocoIntegrationTestReport', JacocoReport) {
+    dependsOn tasks.named('integrationTest')
+
+    executionData tasks.named('integrationTest').get()
+    sourceSets sourceSets.main
+
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: [
+            '**/Demo*',
+            '**/*Grpc*'
+        ])
+    }))
+}
+
+// Rapport JaCoCo combinant les tests unitaires et d'intégration
+tasks.register('jacocoCombinedReport', JacocoReport) {
+    dependsOn tasks.named('test'), tasks.named('integrationTest')
+
+    executionData fileTree(dir: "$buildDir/jacoco", include: [
+        'test.exec',
+        'integrationTest.exec'
+    ])
+
+    sourceSets sourceSets.main
+
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: [
+            '**/Demo*',
+            '**/*Grpc*'
+        ])
+    }))
+}
