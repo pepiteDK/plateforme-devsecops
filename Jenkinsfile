@@ -29,7 +29,7 @@ pipeline {
 
                     docker.image('eclipse-temurin:21-jdk').inside(dockerArgs) {
                         dir('src/adservice') {
-                            sh './gradlew test classes --rerun-tasks --no-daemon'
+                            sh './gradlew test classes jacocoTestReport --rerun-tasks --no-daemon'
                         }
                     }
                 }
