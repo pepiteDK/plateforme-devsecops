@@ -7,3 +7,4 @@ COPY src/emailservice/requirements-dev.txt .
 
 RUN apk add --no-cache g++ linux-headers \
     && pip install --no-cache-dir -r requirements-dev.txt
+USER nobody
