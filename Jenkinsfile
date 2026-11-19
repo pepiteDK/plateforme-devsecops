@@ -243,7 +243,7 @@ pipeline {
             }
         }
 
-          // 12. Tests unitaires - Shippingservice
+        // 12. Tests unitaires - Shippingservice
         stage('Tests unitaires - Shippingservice') {
             steps {
                 script {
@@ -264,8 +264,8 @@ pipeline {
             }
         }
 
-                // 13. Tests d'intégration - Adservice
-        stage("Tests d'intégration - Adservice") {
+        // 13. Tests d'intégration - Adservice
+        stage('Tests d’intégration - Adservice') {
             steps {
                 script {
                     def uid = sh(script: 'id -u', returnStdout: true).trim()
@@ -278,7 +278,7 @@ pipeline {
 
                     docker.image('eclipse-temurin:21-jdk').inside(dockerArgs) {
                         dir('src/adservice') {
-                            sh './gradlew integrationTest --no-daemon'
+                            sh './gradlew integrationTest jacocoCombinedReport --no-daemon'
                         }
                     }
                 }
