@@ -1,3 +1,4 @@
+
 plugins {
     id 'com.google.protobuf' version '0.10.0'
     id 'com.github.sherter.google-java-format' version '0.9'
@@ -76,7 +77,7 @@ googleJavaFormat {
     toolVersion '1.36.1'
 }
 
-// Inform IDEs like IntelliJ IDEA, Eclipse or NetBeans about the generated code.
+// Inform IDEs like IntelliJ IDEA, Eclipse and NetBeans about the generated code.
 sourceSets {
     main {
         java {
@@ -85,6 +86,19 @@ sourceSets {
             srcDirs 'build/generated/source/proto/main/grpc/hipstershop'
         }
     }
+
+    // Répertoire dédié aux tests d'intégration
+    integrationTest {
+        java.srcDir file('src/integrationTest/java')
+        compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+// Configuration des dépendances des tests d'intégration
+configurations {
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
 }
 
 startScripts.enabled = false
@@ -124,10 +138,24 @@ applicationDistribution.into('bin') {
     fileMode = 0755
 }
 
-// Configuration de l'exécution des tests avec JUnit 5
+// Configuration de l'exécution des tests unitaires avec JUnit 5
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// Tâche dédiée aux tests d'intégration
+tasks.register('integrationTest', Test) {
+    description = 'Exécute les tests d’intégration.'
+    group = 'verification'
+
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+
+    useJUnitPlatform()
+
+    shouldRunAfter tasks.named('test')
+}
+
 tasks.named('distZip') {
     dependsOn tasks.named('compileTestJava')
 }
@@ -145,4 +173,11 @@ tasks.named('jacocoTestReport') {
         html.required = true
         csv.required = false
     }
+
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: [
+            '**/Demo*',
+            '**/*Grpc*'
+        ])
+    }))
 }

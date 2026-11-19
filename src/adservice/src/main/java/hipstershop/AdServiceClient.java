@@ -1,3 +1,4 @@
+
 /*
  * Copyright 2018, Google LLC.
  *
@@ -22,6 +23,8 @@ import hipstershop.Demo.AdResponse;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.StatusRuntimeException;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
 import org.apache.logging.log4j.Level;
@@ -47,29 +50,32 @@ public class AdServiceClient {
   }
 
   /** Construct client for accessing RouteGuide server using the existing channel. */
-  private AdServiceClient(ManagedChannel channel) {
+  AdServiceClient(ManagedChannel channel) {
     this.channel = channel;
     blockingStub = hipstershop.AdServiceGrpc.newBlockingStub(channel);
   }
 
-  private void shutdown() throws InterruptedException {
+  void shutdown() throws InterruptedException {
     channel.shutdown().awaitTermination(5, TimeUnit.SECONDS);
   }
 
   /** Get Ads from Server. */
-  public void getAds(String contextKey) {
+  public List<Ad> getAds(String contextKey) {
     logger.info("Get Ads with context " + contextKey + " ...");
     AdRequest request = AdRequest.newBuilder().addContextKeys(contextKey).build();
-    AdResponse response;
 
     try {
-      response = blockingStub.getAds(request);
+      AdResponse response = blockingStub.getAds(request);
+
+      for (Ad ads : response.getAdsList()) {
+        logger.info("Ads: " + ads.getText());
+      }
+
+      return response.getAdsList();
+
     } catch (StatusRuntimeException e) {
       logger.log(Level.WARN, "RPC failed: " + e.getStatus());
-      return;
-    }
-    for (Ad ads : response.getAdsList()) {
-      logger.info("Ads: " + ads.getText());
+      return Collections.emptyList();
     }
   }
 
