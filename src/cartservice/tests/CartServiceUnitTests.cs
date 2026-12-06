@@ -6,6 +6,7 @@ using Xunit;
 
 namespace cartservice.tests
 {
+    [Trait("Category", "Unit")]
     public class CartServiceUnitTests
     {
         [Fact]
