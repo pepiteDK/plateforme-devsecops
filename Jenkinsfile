@@ -306,6 +306,7 @@ pipeline {
             }
         }
 
+
         // Fusion des couvertures - Cartservice
         stage('Couverture combinée - Cartservice') {
             steps {
@@ -320,11 +321,13 @@ pipeline {
                         dir('src/cartservice') {
                             sh 'dotnet tool install dotnet-reportgenerator-globaltool --tool-path ./tools --version 5.6.0'
                             sh './tools/reportgenerator "-reports:TestResults/unit/**/coverage.opencover.xml;TestResults/integration/**/coverage.opencover.xml" "-targetdir:TestResults/combined" "-reporttypes:Html;Cobertura;OpenCover"'
+                            sh 'ls -lh TestResults/combined/'
                         }
                     }
                 }
             }
         }
+
 
         // 20. Analyse SonarQube
         stage('Analyse SonarQube') {
