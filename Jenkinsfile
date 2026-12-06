@@ -50,7 +50,8 @@ pipeline {
 
                     docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(dockerArgs) {
                         dir('src/cartservice') {
-                            sh 'dotnet test tests/cartservice.tests.csproj --configuration Release'
+                            sh 'rm -rf TestResults/unit'
+                            sh 'dotnet test tests/cartservice.tests.csproj --configuration Release --filter "Category=Unit" --collect:"XPlat Code Coverage" --results-directory TestResults/unit -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover'
                         }
                     }
                 }
@@ -285,7 +286,47 @@ pipeline {
             }
         }
 
-        // 14. Analyse SonarQube
+        // 13. Tests d'intégration - Cartservice
+        stage('Tests d’intégration - Cartservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/nuget-cache-cartservice"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${cacheDir}:/nuget-cache"
+
+                    docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(dockerArgs) {
+                        dir('src/cartservice') {
+                            sh 'rm -rf TestResults/integration'
+                            sh 'dotnet test tests/cartservice.tests.csproj --configuration Release --filter "Category=Integration" --collect:"XPlat Code Coverage" --results-directory TestResults/integration -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fusion des couvertures - Cartservice
+        stage('Couverture combinée - Cartservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/nuget-cache-cartservice"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${cacheDir}:/nuget-cache"
+
+                    docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(dockerArgs) {
+                        dir('src/cartservice') {
+                            sh 'dotnet tool install dotnet-reportgenerator-globaltool --tool-path ./tools --version 5.6.0'
+                            sh './tools/reportgenerator "-reports:TestResults/unit/**/coverage.opencover.xml;TestResults/integration/**/coverage.opencover.xml" "-targetdir:TestResults/combined" "-reporttypes:Html;Cobertura;OpenCover"'
+                        }
+                    }
+                }
+            }
+        }
+
+        // 20. Analyse SonarQube
         stage('Analyse SonarQube') {
             steps {
                 script {
