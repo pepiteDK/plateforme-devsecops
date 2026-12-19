@@ -5,7 +5,8 @@
   "repository": "https://github.com/GoogleCloudPlatform/microservices-demo",
   "main": "index.js",
   "scripts": {
-    "test": "jest --runInBand"
+    "test": "jest --runInBand --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=/test/integration/",
+    "test:integration": "jest --runInBand test/integration"
   },
   "author": "Jonathan Lui",
   "license": "ISC",

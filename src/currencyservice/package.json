@@ -4,7 +4,8 @@
   "description": "A gRPC currency conversion microservice",
   "repository": "https://github.com/GoogleCloudPlatform/microservices-demo",
   "scripts": {
-    "test": "jest --runInBand"
+    "test": "jest --runInBand --testPathIgnorePatterns=/node_modules/ --testPathIgnorePatterns=/test/integration/",
+    "test:integration": "jest --runInBand test/integration"
   },
   "license": "Apache-2.0",
   "dependencies": {
