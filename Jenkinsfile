@@ -311,6 +311,193 @@ pipeline {
         }
 
 
+        // Tests d'intégration - Checkoutservice
+        stage('Tests d’intégration - Checkoutservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-checkoutservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/checkoutservice') {
+                            // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
+                            sh 'go test -tags=integration -count=1 -v ./test/integration/'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Currencyservice
+        stage('Tests d’intégration - Currencyservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/npm-cache-currencyservice"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+
+                    // Image et node_modules déjà préparés par le stage des tests unitaires
+                    docker.image('currency-test:latest').inside(dockerArgs) {
+                        dir('src/currencyservice') {
+                            sh 'npm run test:integration -- --coverage --coverageReporters=lcov --coverageReporters=text-summary --coverageDirectory=coverage-integration'
+                            sh 'sed -i "s#^SF:\\([^/]\\)#SF:$(pwd)/\\1#" coverage-integration/lcov.info'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Emailservice
+        stage('Tests d’intégration - Emailservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
+
+                    // Image déjà construite par le stage des tests unitaires
+                    docker.image('emailservice-test:latest').inside(dockerArgs) {
+                        dir('src/emailservice') {
+                            sh 'python -m pytest test/integration/test_email_integration.py -v --cov=. --cov-report=xml:coverage-integration.xml'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Frontend
+        stage('Tests d’intégration - Frontend') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-frontend"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/frontend') {
+                            // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
+                            sh 'go test -tags=integration -count=1 -v ./test/integration/'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Loadgenerator
+        stage('Tests d’intégration - Loadgenerator') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
+
+                    // Image déjà construite par le stage des tests unitaires
+                    docker.image('loadgenerator-test:latest').inside(dockerArgs) {
+                        dir('src/loadgenerator') {
+                            sh 'python -m pytest test/integration/test_locust_integration.py -v --cov=. --cov-report=xml:coverage-integration.xml'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Paymentservice
+        stage('Tests d’intégration - Paymentservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/npm-cache-paymentservice"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
+
+                    // Image et node_modules déjà préparés par le stage des tests unitaires
+                    docker.image('paymentservice-test:latest').inside(dockerArgs) {
+                        dir('src/paymentservice') {
+                            sh 'npm run test:integration -- --coverage --coverageReporters=lcov --coverageReporters=text-summary --coverageDirectory=coverage-integration'
+                            sh 'sed -i "s#^SF:\\([^/]\\)#SF:$(pwd)/\\1#" coverage-integration/lcov.info'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Product Catalog Service
+        stage('Tests d’intégration - Product Catalog Service') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-productcatalogservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/productcatalogservice') {
+                            // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
+                            sh 'go test -tags=integration -count=1 -v ./test/integration/'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Recommendationservice
+        stage('Tests d’intégration - Recommendationservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
+
+                    // Image déjà construite par le stage des tests unitaires
+                    docker.image('recommendationservice-test:latest').inside(dockerArgs) {
+                        dir('src/recommendationservice') {
+                            sh 'python -m pytest test/integration/test_recommendation_integration.py -v --cov=. --cov-report=xml:coverage-integration.xml'
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tests d'intégration - Shippingservice
+        stage('Tests d’intégration - Shippingservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def cacheDir = "${env.JENKINS_HOME}/go-cache-shippingservice"
+
+                    sh "mkdir -p ${cacheDir}"
+
+                    def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
+
+                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                        dir('src/shippingservice') {
+                            // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
+                            sh 'go test -tags=integration -count=1 -v ./test/integration/'
+                        }
+                    }
+                }
+            }
+        }
+
         // Fusion des couvertures - Cartservice
         stage('Couverture combinée - Cartservice') {
             steps {
