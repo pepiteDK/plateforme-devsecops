@@ -543,6 +543,8 @@ pipeline {
                         docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(dockerArgs) {
                             dir('src/cartservice') {
                                 sh 'dotnet tool install dotnet-sonarscanner --tool-path ./tools'
+                                // Rapports de couverture transmis au scanner (verification dans les logs)
+                                sh 'ls -l TestResults/unit/*/coverage.opencover.xml TestResults/integration/*/coverage.opencover.xml'
                                 // URL et token fournis par withSonarQubeEnv (variables d'environnement,
                                 // jamais ecrits dans le Jenkinsfile ni affiches dans les logs)
                                 sh '''
@@ -552,7 +554,7 @@ pipeline {
                                         /v:"1.0" \
                                         /d:sonar.host.url="$SONAR_HOST_URL" \
                                         /d:sonar.token="$SONAR_AUTH_TOKEN" \
-                                        /d:sonar.cs.opencover.reportsPaths="TestResults/combined/OpenCover.xml" \
+                                        /d:sonar.cs.opencover.reportsPaths="TestResults/unit/**/coverage.opencover.xml,TestResults/integration/**/coverage.opencover.xml" \
                                         /d:sonar.exclusions="**/TestResults/**,**/tools/**"
                                 '''
                                 sh 'dotnet build cartservice.sln --configuration Release'
