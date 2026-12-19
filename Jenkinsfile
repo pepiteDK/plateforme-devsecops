@@ -520,6 +520,50 @@ pipeline {
         }
 
 
+        // Analyse SonarQube - Cartservice (C#)
+        // Le code C# ne peut etre analyse que par SonarScanner for .NET : Cartservice
+        // a donc son propre projet SonarQube (plateforme-devsecops-cartservice).
+        // Le projet principal (stage suivant) analyse les 10 autres services.
+        stage('Analyse SonarQube - Cartservice') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def nugetCache = "${env.JENKINS_HOME}/nuget-cache-cartservice"
+                    def sonarCache = "${env.JENKINS_HOME}/sonar-cache-cartservice"
+
+                    // Cree par l'utilisateur Jenkins (evite un dossier appartenant a root)
+                    sh "mkdir -p ${sonarCache}"
+
+                    // --network host : le conteneur joint SonarQube a la meme adresse que Jenkins
+                    // SONAR_USER_HOME : cache du scanner et du JRE telecharge depuis SonarQube
+                    def dockerArgs = "--network host --user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${nugetCache}:/nuget-cache -e SONAR_USER_HOME=/sonar-cache -v ${sonarCache}:/sonar-cache"
+
+                    withSonarQubeEnv('SonarQube') {
+                        docker.image('mcr.microsoft.com/dotnet/sdk:10.0').inside(dockerArgs) {
+                            dir('src/cartservice') {
+                                sh 'dotnet tool install dotnet-sonarscanner --tool-path ./tools'
+                                // URL et token fournis par withSonarQubeEnv (variables d'environnement,
+                                // jamais ecrits dans le Jenkinsfile ni affiches dans les logs)
+                                sh '''
+                                    ./tools/dotnet-sonarscanner begin \
+                                        /k:"plateforme-devsecops-cartservice" \
+                                        /n:"Plateforme-DevSecOps - Cartservice" \
+                                        /v:"1.0" \
+                                        /d:sonar.host.url="$SONAR_HOST_URL" \
+                                        /d:sonar.token="$SONAR_AUTH_TOKEN" \
+                                        /d:sonar.cs.opencover.reportsPaths="TestResults/combined/OpenCover.xml" \
+                                        /d:sonar.exclusions="**/TestResults/**,**/tools/**"
+                                '''
+                                sh 'dotnet build cartservice.sln --configuration Release'
+                                sh './tools/dotnet-sonarscanner end /d:sonar.token="$SONAR_AUTH_TOKEN"'
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 20. Analyse SonarQube
         stage('Analyse SonarQube') {
             steps {
