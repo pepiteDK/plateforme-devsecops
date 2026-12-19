@@ -72,7 +72,7 @@ pipeline {
 
                     docker.image('golang:1.27.1').inside(dockerArgs) {
                         dir('src/checkoutservice') {
-                            sh 'go test -count=1 ./...'
+                            sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
                     }
                 }
@@ -99,7 +99,9 @@ pipeline {
                     testImage.inside(dockerArgs) {
                         dir('src/currencyservice') {
                             sh 'npm ci'
-                            sh 'npm test'
+                            sh 'npm test -- --coverage --coverageReporters=lcov --coverageReporters=text-summary'
+                            // Chemins absolus dans lcov.info pour que SonarQube retrouve les fichiers
+                            sh 'sed -i "s#^SF:\\([^/]\\)#SF:$(pwd)/\\1#" coverage/lcov.info'
                         }
                     }
                 }
@@ -122,7 +124,7 @@ pipeline {
 
                     testImage.inside(dockerArgs) {
                         dir('src/emailservice') {
-                            sh 'python -m pytest test/test_email_server.py -v'
+                            sh 'python -m pytest test/test_email_server.py -v --cov=. --cov-report=xml:coverage.xml'
                         }
                     }
                 }
@@ -143,7 +145,7 @@ pipeline {
 
                     docker.image('golang:1.27.1').inside(dockerArgs) {
                         dir('src/frontend') {
-                            sh 'go test -count=1 ./...'
+                            sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
                     }
                 }
@@ -166,7 +168,7 @@ pipeline {
 
                     testImage.inside(dockerArgs) {
                         dir('src/loadgenerator') {
-                            sh 'python -m pytest test/test_locustfile.py -v'
+                            sh 'python -m pytest test/test_locustfile.py -v --cov=. --cov-report=xml:coverage.xml'
                         }
                     }
                 }
@@ -193,7 +195,9 @@ pipeline {
                     testImage.inside(dockerArgs) {
                         dir('src/paymentservice') {
                             sh 'npm ci'
-                            sh 'npm test'
+                            sh 'npm test -- --coverage --coverageReporters=lcov --coverageReporters=text-summary'
+                            // Chemins absolus dans lcov.info pour que SonarQube retrouve les fichiers
+                            sh 'sed -i "s#^SF:\\([^/]\\)#SF:$(pwd)/\\1#" coverage/lcov.info'
                         }
                     }
                 }
@@ -214,7 +218,7 @@ pipeline {
 
                     docker.image('golang:1.27.1').inside(dockerArgs) {
                         dir('src/productcatalogservice') {
-                            sh 'go test -count=1 ./...'
+                            sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
                     }
                 }
@@ -237,7 +241,7 @@ pipeline {
 
                     testImage.inside(dockerArgs) {
                         dir('src/recommendationservice') {
-                            sh 'python -m pytest test/test_recommendation_server.py -v'
+                            sh 'python -m pytest test/test_recommendation_server.py -v --cov=. --cov-report=xml:coverage.xml'
                         }
                     }
                 }
@@ -258,7 +262,7 @@ pipeline {
 
                     docker.image('golang:1.27.1').inside(dockerArgs) {
                         dir('src/shippingservice') {
-                            sh 'cp test/shippingservice_test.go shippingservice_test.go && go test -count=1'
+                            sh 'cp test/shippingservice_test.go shippingservice_test.go && go test -count=1 -coverprofile=coverage.out'
                         }
                     }
                 }
