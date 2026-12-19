@@ -40,5 +40,8 @@ COPY --from=builder /checkoutservice /src/checkoutservice
 # See https://golang.org/pkg/runtime/
 ENV GOTRACEBACK=single
 
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
+
 EXPOSE 5050
 ENTRYPOINT ["/src/checkoutservice"]

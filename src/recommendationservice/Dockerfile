@@ -45,11 +45,14 @@ WORKDIR /recommendationservice
 # Grab packages from builder
 COPY --from=builder /usr/local/lib/python3.14/ /usr/local/lib/python3.14/
 
-# Add the application
-COPY . .
+# Add the application (copie explicite des seuls fichiers necessaires)
+COPY recommendation_server.py client.py logger.py demo_pb2.py demo_pb2_grpc.py ./
 
 # set listen port
 ENV PORT="8080"
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
+
 EXPOSE 8080
 
 ENTRYPOINT ["python", "recommendation_server.py"]

@@ -47,8 +47,12 @@ WORKDIR /email_server
 # Grab packages from builder
 COPY --from=builder /usr/local/lib/python3.14/ /usr/local/lib/python3.14/
 
-# Add the application
-COPY . .
+# Add the application (copie explicite des seuls fichiers necessaires)
+COPY email_server.py email_client.py logger.py demo_pb2.py demo_pb2_grpc.py ./
+COPY templates ./templates
+
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
 
 EXPOSE 8080
 ENTRYPOINT [ "python", "email_server.py" ]

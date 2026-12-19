@@ -38,7 +38,13 @@ WORKDIR /usr/src/app
 
 COPY --from=builder /usr/src/app/node_modules ./node_modules
 
-COPY . .
+# Copie explicite des seuls fichiers necessaires a l'execution
+COPY package.json server.js ./
+COPY data ./data
+COPY proto ./proto
+
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
 
 EXPOSE 7000
 

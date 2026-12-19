@@ -40,5 +40,8 @@ COPY products.json .
 # See https://golang.org/pkg/runtime/
 ENV GOTRACEBACK=single
 
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
+
 EXPOSE 3550
 ENTRYPOINT ["/src/server"]

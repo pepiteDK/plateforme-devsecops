@@ -40,5 +40,8 @@ COPY ./static ./static
 # See https://golang.org/pkg/runtime/
 ENV GOTRACEBACK=single
 
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
+
 EXPOSE 8080
 ENTRYPOINT ["/src/server"]

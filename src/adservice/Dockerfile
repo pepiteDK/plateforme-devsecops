@@ -40,5 +40,8 @@ FROM eclipse-temurin:25.0.4_7-jre-alpine@sha256:3137541deb3cac6626b5d9a4a2187bc0
 WORKDIR /app
 COPY --from=builder /app .
 
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
+
 EXPOSE 9555
 ENTRYPOINT ["/app/build/install/hipstershop/bin/AdService"]

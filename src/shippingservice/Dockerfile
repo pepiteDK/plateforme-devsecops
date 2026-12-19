@@ -40,5 +40,8 @@ ENV APP_PORT=50051
 # See https://golang.org/pkg/runtime/
 ENV GOTRACEBACK=single
 
+# Execution sans privileges root (meme UID que le securityContext Kubernetes)
+USER 1000
+
 EXPOSE 50051
 ENTRYPOINT ["/src/shippingservice"]
