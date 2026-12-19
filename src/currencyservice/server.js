@@ -35,7 +35,7 @@ else {
       service: 'currencyservice',
       version: '1.0.0'
     }
-  });
+  }).catch((err) => logger.warn(`Profiler could not be started: ${err}`));
 }
 
 // Register GRPC OTel Instrumentation for trace propagation

@@ -37,8 +37,10 @@
             </p>
           </div>
           <div class="bot-input">
+            <label for="bot-input-text" class="visually-hidden">Message for the shopping assistant</label>
             <input id="bot-input-text" type="text" style="margin-right: 30px;" class="bot-input-text" placeholder="Recommend me items...">
-            <input type="file" class="bot-input-file-button"  onchange="getBase64()">
+            <label for="bot-input-file" class="visually-hidden">Image to send to the shopping assistant</label>
+            <input id="bot-input-file" type="file" class="bot-input-file-button"  onchange="getBase64()">
             <button id="bot-input-button" class="bot-input-button">Send</button>
           </div>
         </div>
@@ -150,7 +152,7 @@
 
     // Replace the placeholder bot message text with the real response
     // Making sure to remove any lists or product IDs from that message
-    botMessageSpan.innerText = responseJson.message.replace(/\n+[-*\d][\S\s]*/g, "");
+    botMessageSpan.innerText = responseJson.message.replace(/\n[-*\d][\S\s]*/, "").trimEnd();
     botMessage.classList.remove("bot-message-loading");
 
     // If there are any product IDs...

@@ -27,6 +27,19 @@ body {
   flex-direction: column;
 }
 
+/* Accessibilite : texte lu par les lecteurs d'ecran mais invisible a l'ecran */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Header */
 
 header {
@@ -48,7 +61,6 @@ header > div:nth-child(2) > .container {
 
 header .cart-link {
   position: relative;
-  display: block;
   margin-left: 25px;
   display: flex;
   flex-flow: column;
@@ -112,7 +124,7 @@ header .h-control input {
 header .h-control input:focus {
   outline: 0;
   border: 0;
-  box-shadow: 0;
+  box-shadow: none;
 }
 
 header .icon {
@@ -147,7 +159,6 @@ header .h-control select {
   display: flex;
   align-items: center;
   background: transparent;
-  border-radius: 0;
   border: 1px solid #acacac;
   width: 130px;
   height: 40px;

@@ -27,7 +27,7 @@ if (process.env.DISABLE_PROFILER) {
       service: 'paymentservice',
       version: '1.0.0'
     }
-  });
+  }).catch((err) => logger.warn(`Profiler could not be started: ${err}`));
 }
 
 

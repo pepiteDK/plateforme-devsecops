@@ -44,7 +44,7 @@ WORKDIR /loadgen
 COPY --from=builder /install /usr/local
 
 # Add application code.
-COPY locustfile.py .
+COPY locustfile.py entrypoint.sh ./
 
 # enable gevent support in debugger
 ENV GEVENT_SUPPORT=True
@@ -52,4 +52,5 @@ ENV GEVENT_SUPPORT=True
 # Execution sans privileges root (meme UID que le securityContext Kubernetes)
 USER 1000
 
-ENTRYPOINT locust --host="http://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1
+# Forme exec : le script lance Locust avec exec (voir entrypoint.sh)
+ENTRYPOINT ["sh", "/loadgen/entrypoint.sh"]
