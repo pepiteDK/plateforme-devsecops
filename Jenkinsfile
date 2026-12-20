@@ -688,4 +688,27 @@ pipeline {
             }
         }
     }
+
+    // Nettoyage apres chaque build, meme en echec : garde les images des 2 derniers
+    // builds, supprime les plus anciennes et les images orphelines, sans toucher aux
+    // images de base ni au cache de construction (sinon tout serait retelecharge).
+    post {
+        always {
+            sh '''
+                set +e
+                garder_depuis=$((BUILD_NUMBER - 1))
+                docker images "${DOCKERHUB_USER}/*" --format '{{.Repository}}:{{.Tag}}' | while read -r image; do
+                    numero=${image##*:}
+                    numero=${numero%%-*}
+                    case "$numero" in ''|*[!0-9]*) continue ;; esac
+                    if [ "$numero" -lt "$garder_depuis" ]; then
+                        docker rmi "$image" > /dev/null && echo "Image supprimee : $image"
+                    fi
+                done
+                docker image prune -f
+                echo "Espace utilise par Docker :"
+                docker system df
+            '''
+        }
+    }
 }
