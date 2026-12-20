@@ -535,6 +535,10 @@ pipeline {
                     // Cree par l'utilisateur Jenkins (evite un dossier appartenant a root)
                     sh "mkdir -p ${sonarCache}"
 
+                    // Supprime les rapports d'analyse des builds precedents : waitForQualityGate
+                    // doit lire le report-task.txt de CETTE analyse, et d'aucune autre.
+                    sh 'rm -rf .scannerwork src/cartservice/.sonarqube'
+
                     // --network host : le conteneur joint SonarQube a la meme adresse que Jenkins
                     // SONAR_USER_HOME : cache du scanner et du JRE telecharge depuis SonarQube
                     def dockerArgs = "--network host --user ${uid}:${gid} -e HOME=/tmp/dotnet-home -e DOTNET_CLI_HOME=/tmp/dotnet-home -e NUGET_PACKAGES=/nuget-cache -v ${nugetCache}:/nuget-cache -e SONAR_USER_HOME=/sonar-cache -v ${sonarCache}:/sonar-cache"
@@ -568,6 +572,9 @@ pipeline {
                     timeout(time: 10, unit: 'MINUTES') {
                         waitForQualityGate abortPipeline: true
                     }
+                    // Le rapport C# est traite : on le retire pour que l'analyse suivante
+                    // (projet principal) ne trouve que son propre report-task.txt
+                    sh 'rm -rf src/cartservice/.sonarqube'
                 }
             }
         }
