@@ -1,6 +1,31 @@
 
+// Microservices a conteneuriser : [nom de l'image, dossier contenant le Dockerfile]
+// (liste de listes parcourue par index : compatible avec l'execution des pipelines Jenkins)
+SERVICES = [
+    ['adservice',             'src/adservice'],
+    ['cartservice',           'src/cartservice/src'],
+    ['checkoutservice',       'src/checkoutservice'],
+    ['currencyservice',       'src/currencyservice'],
+    ['emailservice',          'src/emailservice'],
+    ['frontend',              'src/frontend'],
+    ['loadgenerator',         'src/loadgenerator'],
+    ['paymentservice',        'src/paymentservice'],
+    ['productcatalogservice', 'src/productcatalogservice'],
+    ['recommendationservice', 'src/recommendationservice'],
+    ['shippingservice',       'src/shippingservice'],
+]
+
 pipeline {
     agent any
+
+    environment {
+        // Compte Docker Hub qui recevra les images (etape de publication)
+        DOCKERHUB_USER = 'diakhala'
+        // Version de Trivy figee volontairement : ne jamais utiliser "latest" pour un
+        // outil de securite (en mars 2026, des images Trivy compromises ont ete publiees
+        // sous des tags existants et sous "latest").
+        TRIVY_IMAGE = 'aquasec/trivy:0.77.0'
+    }
 
     options {
         skipDefaultCheckout(true)
@@ -587,6 +612,76 @@ pipeline {
                         // si le Quality Gate du projet principal n'est pas OK (voir ci/quality_gate.py).
                         sh 'python3 ci/quality_gate.py .scannerwork/report-task.txt 600'
                     }
+                }
+            }
+        }
+
+        // 5. Conteneurisation : construction des images Docker des 11 microservices
+        // (atteint seulement si les deux Quality Gates SonarQube sont OK)
+        stage('Construction des images Docker') {
+            steps {
+                script {
+                    def commit = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    // Tag unique et tracable : numero de build Jenkins + commit Git
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${commit}"
+                    echo "Tag des images : ${env.IMAGE_TAG}"
+
+                    for (int i = 0; i < SERVICES.size(); i++) {
+                        def name = SERVICES[i][0]
+                        def context = SERVICES[i][1]
+                        sh "docker build -t ${env.DOCKERHUB_USER}/${name}:${env.IMAGE_TAG} ${context}"
+                    }
+                }
+            }
+        }
+
+        // 6. Securite : scan des images avec Trivy
+        // Echec si une vulnerabilite CRITICAL ayant un correctif disponible est trouvee.
+        // Rapport complet (toutes severites) archive dans Jenkins pour chaque image.
+        stage('Scan des images - Trivy') {
+            steps {
+                script {
+                    def uid = sh(script: 'id -u', returnStdout: true).trim()
+                    def gid = sh(script: 'id -g', returnStdout: true).trim()
+                    def trivyCache = "${env.JENKINS_HOME}/trivy-cache"
+
+                    // Dossiers crees par l'utilisateur Jenkins (evite des fichiers appartenant a root)
+                    sh "mkdir -p ${trivyCache} trivy-reports && rm -f trivy-reports/*"
+
+                    // L'image est exportee en archive puis analysee par Trivy dans un conteneur :
+                    // Trivy n'a pas acces au socket Docker (donc pas de controle sur l'hote).
+                    def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
+                                "-v ${trivyCache}:/cache -v ${env.WORKSPACE}/trivy-reports:/reports " +
+                                "${env.TRIVY_IMAGE} image --cache-dir /cache --quiet"
+
+                    def echecs = []
+                    for (int i = 0; i < SERVICES.size(); i++) {
+                        def name = SERVICES[i][0]
+                        def image = "${env.DOCKERHUB_USER}/${name}:${env.IMAGE_TAG}"
+                        sh "docker save ${image} -o trivy-reports/${name}.tar"
+
+                        // Rapport complet, archive (ne bloque jamais)
+                        sh "${trivy} --input /reports/${name}.tar --format json --output /reports/${name}-trivy.json"
+                        sh "${trivy} --input /reports/${name}.tar --skip-db-update --format table --output /reports/${name}-trivy.txt"
+
+                        // Verrou de securite : CRITICAL avec correctif disponible
+                        def code = sh(
+                            script: "${trivy} --input /reports/${name}.tar --skip-db-update " +
+                                    "--severity CRITICAL --ignore-unfixed --exit-code 1 --format table",
+                            returnStatus: true
+                        )
+                        if (code != 0) {
+                            echecs << name
+                        }
+                        sh "rm -f trivy-reports/${name}.tar"
+                    }
+
+                    archiveArtifacts artifacts: 'trivy-reports/*', fingerprint: true
+
+                    if (echecs) {
+                        error "Vulnerabilites CRITICAL corrigeables dans : ${echecs.join(', ')} (rapports dans les artefacts du build)"
+                    }
+                    echo 'Trivy : aucune vulnerabilite CRITICAL corrigeable dans les 11 images.'
                 }
             }
         }
