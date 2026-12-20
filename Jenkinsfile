@@ -652,7 +652,7 @@ pipeline {
                     // Trivy n'a pas acces au socket Docker (donc pas de controle sur l'hote).
                     def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
                                 "-v ${trivyCache}:/cache -v ${env.WORKSPACE}/trivy-reports:/reports " +
-                                "${env.TRIVY_IMAGE} image --cache-dir /cache --quiet"
+                                "${env.TRIVY_IMAGE}"
 
                     def echecs = []
                     for (int i = 0; i < SERVICES.size(); i++) {
@@ -660,16 +660,18 @@ pipeline {
                         def image = "${env.DOCKERHUB_USER}/${name}:${env.IMAGE_TAG}"
                         sh "docker save ${image} -o trivy-reports/${name}.tar"
 
-                        // Rapport complet, archive (ne bloque jamais)
-                        sh "${trivy} --input /reports/${name}.tar --format json --output /reports/${name}-trivy.json"
-                        sh "${trivy} --input /reports/${name}.tar --skip-db-update --format table --output /reports/${name}-trivy.txt"
+                        // Un seul scan par image (vulnerabilites + secrets), rapport JSON complet.
+                        // --timeout 30m : le premier scan telecharge aussi la base Java de Trivy
+                        // (analyse des .jar), plus long que le delai par defaut de 5 minutes.
+                        sh "${trivy} image --cache-dir /cache --quiet --timeout 30m " +
+                           "--scanners vuln,secret --input /reports/${name}.tar " +
+                           "--format json --output /reports/${name}-trivy.json"
 
-                        // Verrou de securite : CRITICAL avec correctif disponible
-                        def code = sh(
-                            script: "${trivy} --input /reports/${name}.tar --skip-db-update " +
-                                    "--severity CRITICAL --ignore-unfixed --exit-code 1 --format table",
-                            returnStatus: true
-                        )
+                        // Version lisible du meme rapport (aucun nouveau scan)
+                        sh "${trivy} convert --format table --output /reports/${name}-trivy.txt /reports/${name}-trivy.json"
+
+                        // Verrou de securite : CRITICAL avec correctif disponible (voir ci/trivy_gate.py)
+                        def code = sh(script: "python3 ci/trivy_gate.py trivy-reports/${name}-trivy.json", returnStatus: true)
                         if (code != 0) {
                             echecs << name
                         }
