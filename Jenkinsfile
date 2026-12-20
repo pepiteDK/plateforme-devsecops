@@ -535,8 +535,8 @@ pipeline {
                     // Cree par l'utilisateur Jenkins (evite un dossier appartenant a root)
                     sh "mkdir -p ${sonarCache}"
 
-                    // Supprime les rapports d'analyse des builds precedents : waitForQualityGate
-                    // doit lire le report-task.txt de CETTE analyse, et d'aucune autre.
+                    // Supprime les rapports d'analyse des builds precedents : la verification du
+                    // Quality Gate doit lire le report-task.txt de CETTE analyse, et d'aucune autre.
                     sh 'rm -rf .scannerwork src/cartservice/.sonarqube'
 
                     // --network host : le conteneur joint SonarQube a la meme adresse que Jenkins
@@ -565,16 +565,11 @@ pipeline {
                                 sh './tools/dotnet-sonarscanner end /d:sonar.token="$SONAR_AUTH_TOKEN"'
                             }
                         }
-                    }
 
-                    // Verrou qualite : le pipeline s'arrete si le Quality Gate Cartservice echoue.
-                    // SonarQube previent Jenkins par webhook a la fin du traitement de l'analyse.
-                    timeout(time: 10, unit: 'MINUTES') {
-                        waitForQualityGate abortPipeline: true
+                        // Verrou qualite : Jenkins interroge l'API SonarQube et arrete le pipeline
+                        // si le Quality Gate Cartservice n'est pas OK (voir ci/quality_gate.py).
+                        sh 'python3 ci/quality_gate.py src/cartservice/.sonarqube/out/.sonar/report-task.txt 600'
                     }
-                    // Le rapport C# est traite : on le retire pour que l'analyse suivante
-                    // (projet principal) ne trouve que son propre report-task.txt
-                    sh 'rm -rf src/cartservice/.sonarqube'
                 }
             }
         }
@@ -587,12 +582,10 @@ pipeline {
 
                     withSonarQubeEnv('SonarQube') {
                         sh "${scannerHome}/bin/sonar-scanner"
-                    }
 
-                    // Verrou qualite : le pipeline s'arrete si le Quality Gate du projet principal echoue.
-                    // SonarQube previent Jenkins par webhook a la fin du traitement de l'analyse.
-                    timeout(time: 10, unit: 'MINUTES') {
-                        waitForQualityGate abortPipeline: true
+                        // Verrou qualite : Jenkins interroge l'API SonarQube et arrete le pipeline
+                        // si le Quality Gate du projet principal n'est pas OK (voir ci/quality_gate.py).
+                        sh 'python3 ci/quality_gate.py .scannerwork/report-task.txt 600'
                     }
                 }
             }
