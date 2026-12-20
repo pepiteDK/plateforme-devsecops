@@ -50,6 +50,10 @@ COPY recommendation_server.py client.py logger.py demo_pb2.py demo_pb2_grpc.py .
 
 # set listen port
 ENV PORT="8080"
+# Securite (Trivy, CVE-2026-144304) : pip ne sert qu'a l'installation et embarque sa
+# propre copie, ancienne, de certifi. Il est retire de l'image finale.
+RUN python -m pip uninstall -y pip
+
 # Execution sans privileges root (meme UID que le securityContext Kubernetes)
 USER 1000
 

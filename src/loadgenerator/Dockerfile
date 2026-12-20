@@ -49,6 +49,10 @@ COPY locustfile.py entrypoint.sh ./
 # enable gevent support in debugger
 ENV GEVENT_SUPPORT=True
 
+# Securite (Trivy, CVE-2026-144304) : pip ne sert qu'a l'installation et embarque sa
+# propre copie, ancienne, de certifi. Il est retire de l'image finale.
+RUN python -m pip uninstall -y pip
+
 # Execution sans privileges root (meme UID que le securityContext Kubernetes)
 USER 1000
 
