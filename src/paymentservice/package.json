@@ -30,5 +30,8 @@
   },
   "jest": {
     "transform": {}
+  },
+  "overrides": {
+    "protobufjs@6.11.4": "6.11.6"
   }
 }

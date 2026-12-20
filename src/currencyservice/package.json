@@ -29,6 +29,9 @@
     "jest": "^30.5.2"
   },
   "jest": {
-  "transform": {}
-}
+    "transform": {}
+  },
+  "overrides": {
+    "protobufjs@6.11.4": "6.11.6"
+  }
 }

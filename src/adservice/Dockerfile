@@ -40,6 +40,10 @@ FROM eclipse-temurin:25.0.4_7-jre-alpine@sha256:3137541deb3cac6626b5d9a4a2187bc0
 WORKDIR /app
 COPY --from=builder /app .
 
+# Securite (Trivy) : applique les correctifs publies pour les paquets Alpine de
+# l'image de base (ex. brotli-libs, CVE-2026-111497)
+RUN apk upgrade --no-cache
+
 # Execution sans privileges root (meme UID que le securityContext Kubernetes)
 USER 1000
 
