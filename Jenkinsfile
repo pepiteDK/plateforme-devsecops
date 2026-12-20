@@ -562,6 +562,12 @@ pipeline {
                             }
                         }
                     }
+
+                    // Verrou qualite : le pipeline s'arrete si le Quality Gate Cartservice echoue.
+                    // SonarQube previent Jenkins par webhook a la fin du traitement de l'analyse.
+                    timeout(time: 10, unit: 'MINUTES') {
+                        waitForQualityGate abortPipeline: true
+                    }
                 }
             }
         }
@@ -574,6 +580,12 @@ pipeline {
 
                     withSonarQubeEnv('SonarQube') {
                         sh "${scannerHome}/bin/sonar-scanner"
+                    }
+
+                    // Verrou qualite : le pipeline s'arrete si le Quality Gate du projet principal echoue.
+                    // SonarQube previent Jenkins par webhook a la fin du traitement de l'analyse.
+                    timeout(time: 10, unit: 'MINUTES') {
+                        waitForQualityGate abortPipeline: true
                     }
                 }
             }
