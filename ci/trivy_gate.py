@@ -20,11 +20,17 @@ Dans les deux modes, une CRITICAL corrigeable bloque meme si le seuil est
 regle au-dessus de son score.
 Le mode "mesure" sert a evaluer le volume avant d'activer le blocage.
 
-Score CVSS retenu pour une vulnerabilite, dans cet ordre de preference :
-  1. score de la NVD (base nationale des vulnerabilites, NIST) ;
-  2. score GitHub (GHSA), puis celui d'un autre editeur (Red Hat, Ubuntu...) ;
-  3. a defaut de score, la severite convertie en borne basse de sa tranche
-     CVSS v3 : CRITICAL 9.0, HIGH 7.0, MEDIUM 4.0, LOW 0.1.
+Score CVSS retenu pour une vulnerabilite (coherent avec sa severite) :
+  1. si Trivy indique la source de la severite (champ SeveritySource : nvd,
+     ghsa, ubuntu, alpine, redhat...), on prend le score de CETTE source ;
+     si cette source ne publie pas de score (cas d'Ubuntu ou d'Alpine), on
+     convertit sa severite en borne basse de sa tranche CVSS v3 :
+     CRITICAL 9.0, HIGH 7.0, MEDIUM 4.0, LOW 0.1 ;
+     -> score et severite viennent toujours de la meme autorite : par exemple
+        une CVE notee LOW par Ubuntu (faible exposition dans ce paquet) n'est
+        pas comptee a 9.8 parce qu'un autre editeur l'a notee ainsi ;
+  2. sans SeveritySource : score NVD, puis GitHub (GHSA), puis un autre
+     editeur par ordre alphabetique, puis la severite convertie.
 Pour chaque source, la version 3 de CVSS est preferee, puis la version 4.
 
 Les autres resultats figurent dans le rapport complet archive, mais ne
@@ -46,17 +52,31 @@ SOURCES_PREFEREES = ("nvd", "ghsa")
 VERSIONS_CVSS = ("V3Score", "V40Score")
 
 
+def score_source(cvss, source):
+    """Score CVSS publie par une source donnee, ou None."""
+    valeurs = cvss.get(source) or {}
+    for version in VERSIONS_CVSS:
+        score = valeurs.get(version)
+        if isinstance(score, (int, float)) and score > 0:
+            return float(score)
+    return None
+
+
 def score_cvss(vuln):
     """Renvoie (score, source) pour une vulnerabilite du rapport Trivy."""
     cvss = vuln.get("CVSS") or {}
+    severite = vuln.get("Severity", "UNKNOWN")
+    source_severite = vuln.get("SeveritySource")
+    if source_severite:
+        score = score_source(cvss, source_severite)
+        if score is not None:
+            return score, source_severite
+        return SCORE_PAR_SEVERITE.get(severite, 0.0), f"severite {severite} ({source_severite})"
     autres = sorted(s for s in cvss if s not in SOURCES_PREFEREES)
     for source in [*SOURCES_PREFEREES, *autres]:
-        valeurs = cvss.get(source) or {}
-        for version in VERSIONS_CVSS:
-            score = valeurs.get(version)
-            if isinstance(score, (int, float)) and score > 0:
-                return float(score), source
-    severite = vuln.get("Severity", "UNKNOWN")
+        score = score_source(cvss, source)
+        if score is not None:
+            return score, source
     return SCORE_PAR_SEVERITE.get(severite, 0.0), f"severite {severite}"
 
 
