@@ -153,7 +153,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/checkoutservice') {
                             sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
@@ -226,7 +226,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/frontend') {
                             sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
@@ -299,7 +299,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/productcatalogservice') {
                             sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
@@ -343,7 +343,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/shippingservice') {
                             sh 'cp test/shippingservice_test.go shippingservice_test.go && go test -count=1 -coverprofile=coverage.out'
                         }
@@ -406,7 +406,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/checkoutservice') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -468,7 +468,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/frontend') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -530,7 +530,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/productcatalogservice') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -571,7 +571,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/shippingservice') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
