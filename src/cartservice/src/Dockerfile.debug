@@ -24,8 +24,10 @@ RUN dotnet publish cartservice.csproj -c Debug -o /out
 # Building final image used in running container
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:7644f992230d35cf230017189d4038c0ae0f7388b13f4f7ae1900a155bafb597 AS final
 # Installing procps on the container to enable debugging of .NET Core
+# --no-install-recommends : seulement les paquets demandes (Trivy, DS-0029)
 RUN apt-get update \
-    && apt-get install -y unzip procps wget
+    && apt-get install -y --no-install-recommends unzip procps wget \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=publish /out .
 ENV ASPNETCORE_HTTP_PORTS=7070

@@ -15,6 +15,33 @@ SERVICES = [
     ['shippingservice',       'src/shippingservice'],
 ]
 
+// Analyse du depot avec Trivy (mode fichiers), puis verrou ci/trivy_gate.py.
+//   nom        : prefixe des rapports (trivy-depot/<nom>-trivy.json et .txt)
+//   scanners   : options Trivy (--scanners ...)
+//   optionsGate: options du verrou (--misconfig, --secrets)
+// Les dossiers produits par les builds precedents (dependances installees, sorties
+// de compilation, rapports) sont ignores : seuls les fichiers du depot sont analyses.
+def trivyDepot(String nom, String scanners, String optionsGate) {
+    def uid = sh(script: 'id -u', returnStdout: true).trim()
+    def gid = sh(script: 'id -g', returnStdout: true).trim()
+    def trivyCache = "${env.JENKINS_HOME}/trivy-cache"
+    def ignores = ['**/node_modules', '**/build', '**/.gradle', '**/bin', '**/obj',
+                   '**/TestResults', '**/tools', '**/coverage', '**/coverage-integration',
+                   '.scannerwork', '**/.sonarqube', 'trivy-reports', 'trivy-depot', '.git']
+                  .collect { "--skip-dirs '${it}'" }.join(' ')
+
+    sh "mkdir -p ${trivyCache} trivy-depot && rm -f trivy-depot/${nom}-*"
+    def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
+                "-v ${trivyCache}:/cache -v ${env.WORKSPACE}:/depot:ro " +
+                "-v ${env.WORKSPACE}/trivy-depot:/reports ${env.TRIVY_IMAGE}"
+
+    sh "${trivy} fs --cache-dir /cache --quiet --timeout 30m ${scanners} ${ignores} " +
+       "--format json --output /reports/${nom}-trivy.json /depot"
+    sh "${trivy} convert --format table --output /reports/${nom}-trivy.txt /reports/${nom}-trivy.json"
+    archiveArtifacts artifacts: "trivy-depot/${nom}-*", fingerprint: true
+    sh "python3 ci/trivy_gate.py ${optionsGate} trivy-depot/${nom}-trivy.json"
+}
+
 pipeline {
     agent any
 
@@ -37,6 +64,30 @@ pipeline {
         stage('Checkout GitHub') {
             steps {
                 checkout scm
+            }
+        }
+
+        // Securite des le depart (shift-left) : le depot est analyse avant toute
+        // compilation ou tout test. Trivy tourne dans un conteneur et ne voit le depot
+        // qu'en lecture seule (:ro). Les rapports sont archives dans les artefacts.
+
+        // IaC et secrets : Dockerfiles, manifestes Kubernetes, kustomize, Jenkinsfile...
+        // Echec si une erreur de configuration HIGH ou CRITICAL, ou un secret, est trouve.
+        stage('Scan IaC et secrets du depot') {
+            steps {
+                script {
+                    trivyDepot('iac', '--scanners misconfig,secret', '--misconfig --secrets')
+                }
+            }
+        }
+
+        // Dependances (SCA) : go.mod/go.sum, package-lock.json, requirements.txt...
+        // Echec si une vulnerabilite CRITICAL ayant un correctif disponible est trouvee.
+        stage('Scan des dependances du depot') {
+            steps {
+                script {
+                    trivyDepot('dependances', '--scanners vuln', '')
+                }
             }
         }
 
