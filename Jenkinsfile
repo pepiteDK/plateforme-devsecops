@@ -741,7 +741,7 @@ pipeline {
                     if (echecs) {
                         error "Problemes bloquants (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE}) dans : ${echecs.join(', ')} (rapports dans les artefacts du build)"
                     }
-                    echo "Trivy : aucun probleme bloquant dans les 11 images (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE}).
+                    echo "Trivy : aucun probleme bloquant dans les 11 images (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE})."
                 }
             }
         }
