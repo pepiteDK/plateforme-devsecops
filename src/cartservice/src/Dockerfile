@@ -33,7 +33,10 @@ RUN dotnet publish cartservice.csproj \
     -o /cartservice
 
 # https://mcr.microsoft.com/product/dotnet/runtime-deps
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.0-noble-chiseled@sha256:b857c8cb8d929183cfe4c6dd9994abba92a2639dd2dbaf06005379f815991604
+# Securite (Trivy, seuil CVSS) : la version 10.0.0 embarquait des paquets Ubuntu anciens
+# (libc6, OpenSSL). Image "chiseled" sans apt : on suit le tag 10.0-noble-chiseled
+# (derniere version corrective de .NET 10), fige par son digest (image du 2026-12-15).
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled@sha256:60f122b04983d628ade272415da828786a987d929162c9e73c7e7baf6a8c2871
 
 WORKDIR /app
 COPY --from=builder /cartservice .
