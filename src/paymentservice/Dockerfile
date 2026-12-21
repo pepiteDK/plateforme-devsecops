@@ -26,6 +26,10 @@ RUN apk add --update --no-cache \
 
 WORKDIR /usr/src/app
 
+# Compilation des modules natifs (pprof) avec les en-tetes Node deja presents
+# dans l'image, au lieu de les telecharger depuis unofficial-builds.nodejs.org
+ENV npm_config_nodedir=/usr/local
+
 COPY package*.json ./
 
 RUN npm install --only=production
