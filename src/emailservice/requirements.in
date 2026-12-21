@@ -5,6 +5,8 @@ jinja2==3.1.6
 python-json-logger==4.0.0
 google-cloud-trace==1.17.0
 requests==2.33.0
-opentelemetry-distro==0.60b1
-opentelemetry-instrumentation-grpc==0.60b1
-opentelemetry-exporter-otlp-proto-grpc==1.39.1
+opentelemetry-distro==0.67b2
+opentelemetry-instrumentation-grpc==0.67b2
+opentelemetry-exporter-otlp-proto-grpc==1.46.2
+# Securite (Trivy, seuil CVSS) : version minimale corrigee de pyasn1 (dependance indirecte de rsa / google-auth)
+pyasn1>=0.6.5
