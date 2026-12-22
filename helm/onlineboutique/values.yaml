@@ -26,6 +26,9 @@ podSecurityContext:
     type: RuntimeDefault
 
 containerSecurityContext:
+  # Repete au niveau du conteneur (controle Trivy KSV-0104)
+  seccompProfile:
+    type: RuntimeDefault
   allowPrivilegeEscalation: false
   privileged: false
   readOnlyRootFilesystem: true

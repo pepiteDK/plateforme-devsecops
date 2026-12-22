@@ -6,6 +6,7 @@ Active en preprod (tests), desactive en production (values-prod.yaml).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: {{ .Release.Namespace }}
   name: loadgenerator
   labels:
     app: loadgenerator
@@ -15,6 +16,7 @@ automountServiceAccountToken: {{ .Values.automountServiceAccountToken }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: {{ .Release.Namespace }}
   name: loadgenerator
   labels:
     app: loadgenerator

@@ -8,6 +8,7 @@ des manifestes d'origine (kubernetes-manifests/).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  namespace: {{ .Release.Namespace }}
   name: {{ $name }}
   labels:
     app: {{ $name }}
@@ -17,6 +18,7 @@ automountServiceAccountToken: {{ $.Values.automountServiceAccountToken }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  namespace: {{ .Release.Namespace }}
   name: {{ $name }}
   labels:
     app: {{ $name }}
@@ -62,6 +64,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  namespace: {{ .Release.Namespace }}
   name: {{ $name }}
   labels:
     app: {{ $name }}
