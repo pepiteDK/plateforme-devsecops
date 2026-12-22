@@ -17,8 +17,10 @@ group = "adservice"
 version = "0.1.0-SNAPSHOT"
 
 def grpcVersion = "1.84.0"
-def jacksonCoreVersion = "2.22.2"
-def jacksonDatabindVersion = "2.22.2"
+// Securite (Trivy, seuil CVSS) : jackson 2.22.3 corrige CVE-2026-89407/89425 (core)
+// et CVE-2026-91776/91777 (databind)
+def jacksonCoreVersion = "2.22.3"
+def jacksonDatabindVersion = "2.22.3"
 def protocVersion = "4.36.1"
 
 tasks.withType(JavaCompile) {
@@ -38,6 +40,14 @@ dependencies {
         // Securite (Trivy, CVE-2026-75595) : aligne tous les modules Netty, utilises par
         // grpc-netty, sur une version corrigee de netty-handler.
         implementation platform("io.netty:netty-bom:4.2.17.Final")
+
+        // Securite (Trivy, CVE-2026-102554) : guava est tire indirectement par gRPC ;
+        // contrainte vers la version corrigee (variante -jre, celle utilisee cote serveur).
+        constraints {
+            implementation("com.google.guava:guava:33.7.2-jre") {
+                because "CVE-2026-102554 corrigee en 33.7.2"
+            }
+        }
 
         implementation "com.google.api.grpc:proto-google-common-protos:2.76.0",
                 "javax.annotation:javax.annotation-api:1.3.2",

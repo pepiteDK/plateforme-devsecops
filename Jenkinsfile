@@ -31,11 +31,15 @@ def trivyDepot(String nom, String scanners, String optionsGate) {
                   .collect { "--skip-dirs '${it}'" }.join(' ')
 
     sh "mkdir -p ${trivyCache} trivy-depot && rm -f trivy-depot/${nom}-*"
+    // Trace dans le log des exceptions actives (lignes non commentees de .trivyignore)
+    sh 'echo "Exceptions .trivyignore actives :"; grep -vE "^[[:space:]]*(#|$)" .trivyignore || echo "  aucune"'
     def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
                 "-v ${trivyCache}:/cache -v ${env.WORKSPACE}:/depot:ro " +
                 "-v ${env.WORKSPACE}/trivy-depot:/reports ${env.TRIVY_IMAGE}"
 
+    // Exceptions acceptees et datees : .trivyignore (vide en temps normal)
     sh "${trivy} fs --cache-dir /cache --quiet --timeout 30m ${scanners} ${ignores} " +
+       "--ignorefile /depot/.trivyignore " +
        "--format json --output /reports/${nom}-trivy.json /depot"
     sh "${trivy} convert --format table --output /reports/${nom}-trivy.txt /reports/${nom}-trivy.json"
     archiveArtifacts artifacts: "trivy-depot/${nom}-*", fingerprint: true
@@ -52,6 +56,13 @@ pipeline {
         // outil de securite (en mars 2026, des images Trivy compromises ont ete publiees
         // sous des tags existants et sous "latest").
         TRIVY_IMAGE = 'aquasec/trivy:0.77.0'
+        // Seuil CVSS du verrou Trivy (ci/trivy_gate.py) : une vulnerabilite de score
+        // >= CVSS_SEUIL ayant un correctif bloque le pipeline. 4.0 = debut de la
+        // tranche MEDIUM (CVSS v3 : LOW < 4.0 <= MEDIUM < 7.0 <= HIGH < 9.0 <= CRITICAL).
+        CVSS_SEUIL = '4.0'
+        // "mesure" : vulnerabilites >= seuil affichees sans bloquer (sauf CRITICAL
+        // corrigeables, toujours bloquantes) ; "bloquant" : verrou complet.
+        CVSS_MODE = 'bloquant'
     }
 
     options {
@@ -146,7 +157,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/checkoutservice') {
                             sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
@@ -219,7 +230,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/frontend') {
                             sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
@@ -292,7 +303,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/productcatalogservice') {
                             sh 'go test -count=1 -coverprofile=coverage.out ./...'
                         }
@@ -336,7 +347,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/shippingservice') {
                             sh 'cp test/shippingservice_test.go shippingservice_test.go && go test -count=1 -coverprofile=coverage.out'
                         }
@@ -399,7 +410,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/checkoutservice') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -461,7 +472,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/frontend') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -523,7 +534,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/productcatalogservice') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -564,7 +575,7 @@ pipeline {
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/go-home -e GOPATH=/go -e GOMODCACHE=/go/pkg/mod -e GOCACHE=/tmp/go-build-cache -v ${cacheDir}:/go/pkg/mod"
 
-                    docker.image('golang:1.27.1').inside(dockerArgs) {
+                    docker.image('golang:1.27.5').inside(dockerArgs) {
                         dir('src/shippingservice') {
                             // Tests boîte noire : le binaire du service est compilé puis lancé par les tests
                             sh 'go test -tags=integration -count=1 -v ./test/integration/'
@@ -703,6 +714,7 @@ pipeline {
                     // Trivy n'a pas acces au socket Docker (donc pas de controle sur l'hote).
                     def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
                                 "-v ${trivyCache}:/cache -v ${env.WORKSPACE}/trivy-reports:/reports " +
+                                "-v ${env.WORKSPACE}/.trivyignore:/trivyignore:ro " +
                                 "${env.TRIVY_IMAGE}"
 
                     def echecs = []
@@ -714,14 +726,14 @@ pipeline {
                         // Un seul scan par image (vulnerabilites + secrets), rapport JSON complet.
                         // --timeout 30m : le premier scan telecharge aussi la base Java de Trivy
                         // (analyse des .jar), plus long que le delai par defaut de 5 minutes.
-                        sh "${trivy} image --cache-dir /cache --quiet --timeout 30m " +
+                        sh "${trivy} image --cache-dir /cache --quiet --timeout 30m --ignorefile /trivyignore " +
                            "--scanners vuln,secret --input /reports/${name}.tar " +
                            "--format json --output /reports/${name}-trivy.json"
 
                         // Version lisible du meme rapport (aucun nouveau scan)
                         sh "${trivy} convert --format table --output /reports/${name}-trivy.txt /reports/${name}-trivy.json"
 
-                        // Verrou de securite : CRITICAL avec correctif disponible (voir ci/trivy_gate.py)
+                        // Verrou de securite : score CVSS >= CVSS_SEUIL avec correctif (voir ci/trivy_gate.py)
                         def code = sh(script: "python3 ci/trivy_gate.py trivy-reports/${name}-trivy.json", returnStatus: true)
                         if (code != 0) {
                             echecs << name
@@ -732,9 +744,9 @@ pipeline {
                     archiveArtifacts artifacts: 'trivy-reports/*', fingerprint: true
 
                     if (echecs) {
-                        error "Vulnerabilites CRITICAL corrigeables dans : ${echecs.join(', ')} (rapports dans les artefacts du build)"
+                        error "Problemes bloquants (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE}) dans : ${echecs.join(', ')} (rapports dans les artefacts du build)"
                     }
-                    echo 'Trivy : aucune vulnerabilite CRITICAL corrigeable dans les 11 images.'
+                    echo "Trivy : aucun probleme bloquant dans les 11 images (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE})."
                 }
             }
         }

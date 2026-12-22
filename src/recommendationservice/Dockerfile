@@ -35,9 +35,10 @@ FROM base
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-RUN apk update \
-    && apk add --no-cache libstdc++ \
-    && rm -rf /var/cache/apk/*
+# Securite (Trivy, seuil CVSS) : mise a jour des paquets du systeme Alpine de base
+# (busybox, openssl, musl, zlib, sqlite...) vers leurs versions corrigees.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache libstdc++
 
 # get packages
 WORKDIR /recommendationservice
