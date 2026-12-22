@@ -1,0 +1,15 @@
+# =============================================================================
+# Environnement de PREPRODUCTION (namespace boutique-preprod)
+# =============================================================================
+# Copie fidele de la production, sur laquelle tournent les tests automatiques
+# (test de fumee, DAST OWASP ZAP, controle de durcissement) et le pentest.
+# Seules les valeurs ci-dessous different de values.yaml.
+
+replicas: 1
+
+frontendExternal:
+  nodePort: 30080
+
+# Trafic simule pour exercer la boutique pendant les tests
+loadgenerator:
+  enabled: true

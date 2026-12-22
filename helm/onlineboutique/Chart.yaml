@@ -1,0 +1,11 @@
+apiVersion: v2
+name: onlineboutique
+description: >-
+  Online Boutique (11 microservices) deployee par la plateforme DevSecOps.
+  Chart construit a partir des manifestes du dossier kubernetes-manifests/.
+type: application
+# Version du chart (a incrementer quand les modeles changent)
+version: 0.1.0
+# Version de l'application : le tag reel des images est fourni au deploiement
+# (image.tag = tag produit et scanne par le pipeline CI)
+appVersion: "ci"

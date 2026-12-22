@@ -1,0 +1,257 @@
+# =============================================================================
+# Valeurs par defaut du chart Online Boutique
+# =============================================================================
+# Les fichiers values-preprod.yaml et values-prod.yaml ne redefinissent que ce
+# qui change selon l'environnement. Le tag des images est toujours fourni par le
+# pipeline CD (--set image.tag=<tag du build CI>) : on deploie exactement les
+# images construites et scannees par la CI.
+
+# --- Images des microservices ------------------------------------------------
+image:
+  # Compte Docker Hub : diakhala/<service>:<tag>
+  repository: diakhala
+  # Tag produit par la CI (<numero de build>-<commit>), impose au deploiement
+  tag: "non-defini"
+  pullPolicy: IfNotPresent
+
+# --- Securite des pods (appliquee a tous les services) -----------------------
+# Meme UID que l'instruction USER 1000 des Dockerfiles.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  # Filtre des appels systeme par defaut du moteur de conteneurs
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Les services n'appellent pas l'API Kubernetes : pas de jeton monte dans les pods
+automountServiceAccountToken: false
+
+# --- Microservices -----------------------------------------------------------
+# Pour chaque service : port du conteneur, port du Service Kubernetes,
+# variables d'environnement, ressources, sondes de sante.
+# Toutes les valeurs reprennent celles de kubernetes-manifests/.
+services:
+  adservice:
+    containerPort: 9555
+    servicePort: 9555
+    terminationGracePeriodSeconds: 5
+    env:
+      PORT: "9555"
+    resources:
+      requests: { cpu: 200m, memory: 180Mi }
+      limits: { cpu: 300m, memory: 300Mi }
+    readinessProbe:
+      initialDelaySeconds: 20
+      periodSeconds: 15
+      grpc: { port: 9555 }
+    livenessProbe:
+      initialDelaySeconds: 20
+      periodSeconds: 15
+      grpc: { port: 9555 }
+
+  cartservice:
+    containerPort: 7070
+    servicePort: 7070
+    terminationGracePeriodSeconds: 5
+    env:
+      REDIS_ADDR: "redis-cart:6379"
+    resources:
+      requests: { cpu: 200m, memory: 64Mi }
+      limits: { cpu: 300m, memory: 128Mi }
+    readinessProbe:
+      initialDelaySeconds: 15
+      grpc: { port: 7070 }
+    livenessProbe:
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      grpc: { port: 7070 }
+
+  checkoutservice:
+    containerPort: 5050
+    servicePort: 5050
+    env:
+      PORT: "5050"
+      PRODUCT_CATALOG_SERVICE_ADDR: "productcatalogservice:3550"
+      SHIPPING_SERVICE_ADDR: "shippingservice:50051"
+      PAYMENT_SERVICE_ADDR: "paymentservice:50051"
+      EMAIL_SERVICE_ADDR: "emailservice:5000"
+      CURRENCY_SERVICE_ADDR: "currencyservice:7000"
+      CART_SERVICE_ADDR: "cartservice:7070"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      grpc: { port: 5050 }
+    livenessProbe:
+      grpc: { port: 5050 }
+
+  currencyservice:
+    containerPort: 7000
+    servicePort: 7000
+    terminationGracePeriodSeconds: 5
+    env:
+      PORT: "7000"
+      DISABLE_PROFILER: "1"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      grpc: { port: 7000 }
+    livenessProbe:
+      grpc: { port: 7000 }
+
+  emailservice:
+    containerPort: 8080
+    servicePort: 5000
+    terminationGracePeriodSeconds: 5
+    env:
+      PORT: "8080"
+      DISABLE_PROFILER: "1"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      periodSeconds: 5
+      grpc: { port: 8080 }
+    livenessProbe:
+      periodSeconds: 5
+      grpc: { port: 8080 }
+
+  frontend:
+    containerPort: 8080
+    servicePort: 80
+    servicePortName: http
+    env:
+      PORT: "8080"
+      PRODUCT_CATALOG_SERVICE_ADDR: "productcatalogservice:3550"
+      CURRENCY_SERVICE_ADDR: "currencyservice:7000"
+      CART_SERVICE_ADDR: "cartservice:7070"
+      RECOMMENDATION_SERVICE_ADDR: "recommendationservice:8080"
+      SHIPPING_SERVICE_ADDR: "shippingservice:50051"
+      CHECKOUT_SERVICE_ADDR: "checkoutservice:5050"
+      AD_SERVICE_ADDR: "adservice:9555"
+      ENABLE_PROFILER: "0"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      initialDelaySeconds: 10
+      httpGet:
+        path: /_healthz
+        port: 8080
+        httpHeaders:
+          - name: Cookie
+            value: shop_session-id=x-readiness-probe
+    livenessProbe:
+      initialDelaySeconds: 10
+      httpGet:
+        path: /_healthz
+        port: 8080
+        httpHeaders:
+          - name: Cookie
+            value: shop_session-id=x-liveness-probe
+
+  paymentservice:
+    containerPort: 50051
+    servicePort: 50051
+    terminationGracePeriodSeconds: 5
+    env:
+      PORT: "50051"
+      DISABLE_PROFILER: "1"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      grpc: { port: 50051 }
+    livenessProbe:
+      grpc: { port: 50051 }
+
+  productcatalogservice:
+    containerPort: 3550
+    servicePort: 3550
+    terminationGracePeriodSeconds: 5
+    env:
+      PORT: "3550"
+      DISABLE_PROFILER: "1"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      grpc: { port: 3550 }
+    livenessProbe:
+      grpc: { port: 3550 }
+
+  recommendationservice:
+    containerPort: 8080
+    servicePort: 8080
+    terminationGracePeriodSeconds: 5
+    env:
+      PORT: "8080"
+      PRODUCT_CATALOG_SERVICE_ADDR: "productcatalogservice:3550"
+      DISABLE_PROFILER: "1"
+    resources:
+      requests: { cpu: 100m, memory: 220Mi }
+      limits: { cpu: 200m, memory: 450Mi }
+    readinessProbe:
+      periodSeconds: 5
+      grpc: { port: 8080 }
+    livenessProbe:
+      periodSeconds: 5
+      grpc: { port: 8080 }
+
+  shippingservice:
+    containerPort: 50051
+    servicePort: 50051
+    env:
+      PORT: "50051"
+      DISABLE_PROFILER: "1"
+    resources:
+      requests: { cpu: 100m, memory: 64Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+    readinessProbe:
+      periodSeconds: 5
+      grpc: { port: 50051 }
+    livenessProbe:
+      grpc: { port: 50051 }
+
+# Nombre de repliques de chaque microservice (surcharge par environnement)
+replicas: 1
+
+# --- Acces externe a la boutique ---------------------------------------------
+# Le cluster n'a pas d'equilibreur de charge (LoadBalancer) : la boutique est
+# exposee sur un port de chaque noeud (NodePort). Ports differents en preprod et
+# en production, car les deux environnements partagent le meme cluster.
+frontendExternal:
+  enabled: true
+  type: NodePort
+  nodePort: 30080
+
+# --- Base Redis du panier -----------------------------------------------------
+redis:
+  # Image officielle, version figee (jamais "latest" ni un tag flottant)
+  image: redis:7.4-alpine
+  resources:
+    requests: { cpu: 70m, memory: 200Mi }
+    limits: { cpu: 125m, memory: 256Mi }
+
+# --- Generateur de trafic (Locust) -------------------------------------------
+# Simule des clients : utile en preprod pour les tests, desactive en production.
+loadgenerator:
+  enabled: true
+  users: "10"
+  rate: "1"
+  resources:
+    requests: { cpu: 300m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  # Conteneur d'initialisation qui attend que le frontend reponde
+  initImage: busybox:1.38.0@sha256:dc2d74b28e4cf8984fa52af1f39bc7c3d9c73760b41a74d629f5d11b1ab28616
