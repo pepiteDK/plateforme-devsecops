@@ -1,0 +1,80 @@
+{{- /*
+Pour chaque microservice declare dans values.yaml (section services) :
+un ServiceAccount, un Deployment et un Service. Les valeurs reprennent celles
+des manifestes d'origine (kubernetes-manifests/).
+*/ -}}
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+    {{- include "onlineboutique.labels" $ | nindent 4 }}
+automountServiceAccountToken: {{ $.Values.automountServiceAccountToken }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+    {{- include "onlineboutique.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas | default $.Values.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+        {{- include "onlineboutique.labels" $ | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: {{ $.Values.automountServiceAccountToken }}
+      {{- with $svc.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: server
+          image: {{ include "onlineboutique.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - containerPort: {{ $svc.containerPort }}
+          env:
+            {{- range $key, $value := $svc.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          readinessProbe:
+            {{- toYaml $svc.readinessProbe | nindent 12 }}
+          livenessProbe:
+            {{- toYaml $svc.livenessProbe | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+    {{- include "onlineboutique.labels" $ | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: {{ $svc.servicePortName | default "grpc" }}
+      port: {{ $svc.servicePort }}
+      targetPort: {{ $svc.containerPort }}
+{{- end }}
