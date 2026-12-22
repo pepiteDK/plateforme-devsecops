@@ -2,11 +2,12 @@
 
 Chart de deploiement des 11 microservices d'Online Boutique (+ Redis), construit a
 partir des manifestes de `kubernetes-manifests/`. Un seul chart sert a deux
-environnements, sur le meme cluster :
+environnements, sur le meme cluster, chacun sur ses propres noeuds
+(etiquette `environnement`, noeud de preprod reserve par un taint) :
 
 | Environnement | Namespace          | Fichier de valeurs    | Acces (NodePort)       | Generateur de trafic |
 |---------------|--------------------|-----------------------|------------------------|----------------------|
-| Preproduction | `boutique-preprod` | `values-preprod.yaml` | `http://<noeud>:30080` | oui                  |
+| Preproduction | `boutique-preprod` | `values-preprod.yaml` | aucun (tunnel `kubectl port-forward`) | oui |
 | Production    | `boutique-prod`    | `values-prod.yaml`    | `http://<noeud>:30081` | non                  |
 
 ## Organisation

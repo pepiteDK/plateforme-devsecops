@@ -230,6 +230,22 @@ services:
 # Nombre de repliques de chaque microservice (surcharge par environnement)
 replicas: 1
 
+# --- Placement des pods sur les noeuds ---------------------------------------
+# Chaque environnement a ses propres noeuds (etiquette « environnement ») :
+#   k8swn2 = preprod (avec un taint qui en interdit l'acces aux autres pods),
+#   k8swn0 et k8swn1 = production.
+# Definis dans values-preprod.yaml et values-prod.yaml.
+nodeSelector: {}
+tolerations: []
+
+# --- Isolation reseau (NetworkPolicy, appliquee par Calico) -------------------
+# Seuls les pods du meme namespace peuvent joindre les services de la boutique :
+# la preprod et la production ne peuvent pas communiquer entre elles.
+# Seul le frontend accepte le trafic exterieur, et seulement si frontendExternal
+# est active (production).
+networkPolicy:
+  enabled: true
+
 # --- Acces externe a la boutique ---------------------------------------------
 # Le cluster n'a pas d'equilibreur de charge (LoadBalancer) : la boutique est
 # exposee sur un port de chaque noeud (NodePort). Ports differents en preprod et
