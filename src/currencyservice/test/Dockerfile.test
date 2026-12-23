@@ -1,6 +1,7 @@
+# Image des tests unitaires et d'integration (Jenkins).
+# Les dependances sont installees au moment du test avec « npm ci --ignore-scripts » :
+# aucun module natif n'est compile (pprof n'est pas utilise par les tests), donc
+# aucun outil de compilation (python3, make, g++) n'est necessaire ici.
 FROM node:24.20.0-alpine
 
-RUN apk add --no-cache python3 make g++
-
-ENV npm_config_nodedir=/usr/local
 USER node

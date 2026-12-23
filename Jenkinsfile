@@ -178,14 +178,15 @@ pipeline {
 
                     def testImage = docker.build(
                         'currency-test:latest',
-                        '-f src/currencyservice/test/Dockerfile.test .'
+                        '-f src/currencyservice/test/Dockerfile.test src/currencyservice'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
 
                     testImage.inside(dockerArgs) {
                         dir('src/currencyservice') {
-                            sh 'npm ci'
+                            // --ignore-scripts : pas de compilation de modules natifs (inutiles aux tests)
+                            sh 'npm ci --ignore-scripts'
                             sh 'npm test -- --coverage --coverageReporters=lcov --coverageReporters=text-summary'
                             // Chemins absolus dans lcov.info pour que SonarQube retrouve les fichiers
                             sh 'sed -i "s#^SF:\\([^/]\\)#SF:$(pwd)/\\1#" coverage/lcov.info'
@@ -204,7 +205,7 @@ pipeline {
 
                     def testImage = docker.build(
                         'emailservice-test:latest',
-                        '-f src/emailservice/test/Dockerfile.test .'
+                        '-f src/emailservice/test/Dockerfile.test src/emailservice'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
@@ -248,7 +249,7 @@ pipeline {
 
                     def testImage = docker.build(
                         'loadgenerator-test:latest',
-                        '-f src/loadgenerator/test/Dockerfile.test .'
+                        '-f src/loadgenerator/test/Dockerfile.test src/loadgenerator'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
@@ -274,14 +275,15 @@ pipeline {
 
                     def testImage = docker.build(
                         'paymentservice-test:latest',
-                        '-f src/paymentservice/test/Dockerfile.test .'
+                        '-f src/paymentservice/test/Dockerfile.test src/paymentservice'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/npm-home -e npm_config_cache=/npm-cache -v ${cacheDir}:/npm-cache"
 
                     testImage.inside(dockerArgs) {
                         dir('src/paymentservice') {
-                            sh 'npm ci'
+                            // --ignore-scripts : pas de compilation de modules natifs (inutiles aux tests)
+                            sh 'npm ci --ignore-scripts'
                             sh 'npm test -- --coverage --coverageReporters=lcov --coverageReporters=text-summary'
                             // Chemins absolus dans lcov.info pour que SonarQube retrouve les fichiers
                             sh 'sed -i "s#^SF:\\([^/]\\)#SF:$(pwd)/\\1#" coverage/lcov.info'
@@ -321,7 +323,7 @@ pipeline {
 
                     def testImage = docker.build(
                         'recommendationservice-test:latest',
-                        '-f src/recommendationservice/test/Dockerfile.test .'
+                        '-f src/recommendationservice/test/Dockerfile.test src/recommendationservice'
                     )
 
                     def dockerArgs = "--user ${uid}:${gid} -e HOME=/tmp/python-home"
