@@ -5,7 +5,8 @@
 # A lancer EN ROOT sur venus, une seule fois (relancable sans risque).
 #
 # Le registre :
-#   - tourne dans un conteneur (image officielle « registry »), comme SonarQube ;
+#   - tourne dans un conteneur Docker Compose (compose.yaml, image officielle
+#     « registry »), comme SonarQube ; conteneur : registre-registre-1 ;
 #   - ecoute UNIQUEMENT sur 192.168.122.1:5000 (reseau des VM du cluster) :
 #     il n'est joignable ni depuis la box, ni depuis Internet ;
 #   - chiffre les echanges (HTTPS) avec un certificat signe par une autorite de
@@ -20,7 +21,8 @@ REG_PORT="5000"
 REG_ADDR="${REG_IP}:${REG_PORT}"
 BASE="/var/lib/registre-boutique"
 NOM="registre-boutique"
-IMAGE_REGISTRE="${IMAGE_REGISTRE:-registry:3}"
+DEPOT_REGISTRE="$(cd "$(dirname "$0")" && pwd)"
+IMAGE_REGISTRE="registry:3"   # meme valeur que compose.yaml
 IMAGE_HTPASSWD="httpd:2.4-alpine"
 
 [ "$(id -u)" -eq 0 ] || { echo "A lancer en root (su -)." >&2; exit 1; }
@@ -70,8 +72,14 @@ cp ca/ca.crt "/etc/docker/certs.d/${REG_ADDR}/ca.crt"
 if [ ! -s auth/htpasswd ]; then
   echo "--- Comptes du registre"
   for compte in jenkins cluster; do
-    read -rsp "Mot de passe a choisir pour le compte « ${compte} » : " MDP; echo
-    [ ${#MDP} -ge 12 ] || { echo "12 caracteres minimum." >&2; exit 1; }
+    while :; do
+      read -rsp "Mot de passe a choisir pour le compte « ${compte} » (12 caracteres min.) : " MDP; echo
+      [ ${#MDP} -ge 12 ] || { echo "Trop court (${#MDP} caracteres), recommence."; continue; }
+      read -rsp "Confirme le mot de passe : " MDP2; echo
+      [ "$MDP" = "$MDP2" ] && break
+      echo "Les deux saisies different, recommence."
+    done
+    unset MDP2
     printf '%s' "$MDP" | docker run --rm -i "$IMAGE_HTPASSWD" htpasswd -Bin "$compte" >> auth/htpasswd
     unset MDP
   done
@@ -87,21 +95,10 @@ if systemctl is-active --quiet firewalld; then
   firewall-cmd --reload >/dev/null
 fi
 
-# --- 5. Lancement du registre ------------------------------------------------
-echo "--- Demarrage du conteneur ${NOM}"
-docker rm -f "$NOM" >/dev/null 2>&1 || true
-docker run -d --name "$NOM" --restart unless-stopped \
-  -p "${REG_ADDR}:5000" \
-  -v "$BASE/donnees:/var/lib/registry" \
-  -v "$BASE/certs:/certs:ro" \
-  -v "$BASE/auth:/auth:ro" \
-  -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registre.crt \
-  -e REGISTRY_HTTP_TLS_KEY=/certs/registre.key \
-  -e REGISTRY_AUTH=htpasswd \
-  -e "REGISTRY_AUTH_HTPASSWD_REALM=Registre DevSecOps" \
-  -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd \
-  -e REGISTRY_STORAGE_DELETE_ENABLED=true \
-  "$IMAGE_REGISTRE" >/dev/null
+# --- 5. Lancement du registre avec Docker Compose (comme SonarQube) -------
+echo "--- Demarrage du registre (docker compose, projet « registre »)"
+docker rm -f "$NOM" >/dev/null 2>&1 || true      # ancien conteneur eventuel
+docker compose -p registre -f "$DEPOT_REGISTRE/compose.yaml" up -d
 
 sleep 3
 CODE=$(curl -s -o /dev/null -w '%{http_code}' --cacert ca/ca.crt "https://${REG_ADDR}/v2/" || true)

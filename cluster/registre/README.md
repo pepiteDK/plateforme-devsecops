@@ -7,7 +7,7 @@ sort de l'infrastructure (pas de Docker Hub).
 | Element | Valeur |
 |---|---|
 | Adresse | `https://192.168.122.1:5000` (reseau des VM uniquement) |
-| Conteneur | `registre-boutique` (image officielle `registry`) |
+| Conteneur | `registre-registre-1`, lance par Docker Compose (`cluster/registre/compose.yaml`, image officielle `registry:3`), comme SonarQube |
 | Donnees | `/var/lib/registre-boutique/donnees` |
 | HTTPS | certificat signe par l'autorite de certification interne (`/var/lib/registre-boutique/ca`) |
 | Comptes | `jenkins` (publication par le CI), `cluster` (telechargement par les noeuds) |
