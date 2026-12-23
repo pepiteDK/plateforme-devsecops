@@ -63,6 +63,11 @@ pipeline {
         // "mesure" : vulnerabilites >= seuil affichees sans bloquer (sauf CRITICAL
         // corrigeables, toujours bloquantes) ; "bloquant" : verrou complet.
         CVSS_MODE = 'bloquant'
+        // Registre d'images prive (Docker Registry sur venus, /opt/registre) : les
+        // images validees y sont publiees ; les noeuds du cluster les y telechargent.
+        // Joignable uniquement depuis venus et le reseau des VM, en HTTPS (autorite de
+        // certification interne), avec un compte (identifiant Jenkins « registre »).
+        REGISTRE = '192.168.122.1:5000/boutique'
     }
 
     options {
@@ -749,6 +754,46 @@ pipeline {
                         error "Problemes bloquants (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE}) dans : ${echecs.join(', ')} (rapports dans les artefacts du build)"
                     }
                     echo "Trivy : aucun probleme bloquant dans les 11 images (seuil CVSS ${env.CVSS_SEUIL}, mode ${env.CVSS_MODE})."
+                }
+            }
+        }
+
+        // 7. Publication : les 11 images, validees par TOUS les controles precedents
+        // (tests, Quality Gates, Trivy), sont poussees dans le registre prive.
+        // Ce sont exactement les images scannees (meme empreinte) : aucune reconstruction.
+        // La liste des empreintes (digests) est archivee : elle prouve quelle image
+        // exacte a ete publiee pour chaque service, et le CD deploiera ce tag.
+        stage('Publication dans le registre prive') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'registre',
+                                                  usernameVariable: 'REG_USER',
+                                                  passwordVariable: 'REG_MDP')]) {
+                    // Configuration Docker temporaire propre au build : l'identifiant du
+                    // registre n'est jamais ecrit dans le profil de l'utilisateur Jenkins
+                    withEnv(["DOCKER_CONFIG=${env.WORKSPACE}/.docker-registre"]) {
+                        script {
+                            sh 'rm -rf "$DOCKER_CONFIG" && mkdir -m 700 "$DOCKER_CONFIG"'
+                            sh 'printf "%s" "$REG_MDP" | docker login "${REGISTRE%%/*}" -u "$REG_USER" --password-stdin'
+                            try {
+                                sh 'rm -f images-publiees.txt'
+                                for (int i = 0; i < SERVICES.size(); i++) {
+                                    def name = SERVICES[i][0]
+                                    def locale = "${env.DOCKERHUB_USER}/${name}:${env.IMAGE_TAG}"
+                                    def cible = "${env.REGISTRE}/${name}:${env.IMAGE_TAG}"
+                                    sh "docker tag ${locale} ${cible}"
+                                    sh "docker push --quiet ${cible}"
+                                    sh "docker image inspect --format '{{index .RepoDigests 0}}' ${cible} >> images-publiees.txt"
+                                    // retire seulement l'etiquette du registre (les couches restent
+                                    // utilisees par l'image locale, nettoyee par le post)
+                                    sh "docker rmi ${cible} > /dev/null"
+                                }
+                            } finally {
+                                sh 'docker logout "${REGISTRE%%/*}" > /dev/null; rm -rf "$DOCKER_CONFIG"'
+                            }
+                            sh 'echo "Images publiees (tag ${IMAGE_TAG}) :"; cat images-publiees.txt'
+                            archiveArtifacts artifacts: 'images-publiees.txt', fingerprint: true
+                        }
+                    }
                 }
             }
         }
