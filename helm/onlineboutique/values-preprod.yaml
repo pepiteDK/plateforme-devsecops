@@ -1,14 +1,26 @@
 # =============================================================================
 # Environnement de PREPRODUCTION (namespace boutique-preprod)
 # =============================================================================
-# Copie fidele de la production, sur laquelle tournent les tests automatiques
-# (test de fumee, DAST OWASP ZAP, controle de durcissement) et le pentest.
+# Environnement INTERNE : aucun acces depuis l'exterieur du cluster. Les tests
+# (fumee, DAST OWASP ZAP, pentest) passent par un tunnel temporaire
+# « kubectl port-forward » ouvert par Jenkins ou par l'equipe.
 # Seules les valeurs ci-dessous different de values.yaml.
 
 replicas: 1
 
+# Pas de port ouvert sur les noeuds : la preprod n'est pas visible des clients
 frontendExternal:
-  nodePort: 30080
+  enabled: false
+
+# Uniquement sur le noeud dedie a la preprod (k8swn2), qui porte le taint
+# environnement=preprod:NoSchedule : la tolerance ci-dessous l'autorise
+nodeSelector:
+  environnement: preprod
+tolerations:
+  - key: environnement
+    operator: Equal
+    value: preprod
+    effect: NoSchedule
 
 # Trafic simule pour exercer la boutique pendant les tests
 loadgenerator:

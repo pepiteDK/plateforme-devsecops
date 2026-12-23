@@ -1,0 +1,45 @@
+{{- /*
+Isolation reseau de l'environnement (appliquee par Calico) :
+1. par defaut, un pod de la boutique n'accepte que le trafic des pods du MEME
+   namespace : preprod et production ne peuvent pas se joindre ;
+2. si l'acces exterieur est active (production), le frontend accepte en plus
+   le trafic venant de l'exterieur du cluster.
+Les sondes de sante du kubelet et « kubectl port-forward » (tests de la preprod)
+ne passent pas par ce filtrage et continuent de fonctionner.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: meme-namespace-uniquement
+  labels:
+    {{- include "onlineboutique.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+{{- if .Values.frontendExternal.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: frontend-acces-exterieur
+  labels:
+    {{- include "onlineboutique.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+{{- end }}
+{{- end }}

@@ -1,0 +1,126 @@
+# =============================================================================
+# Acces de Jenkins au cluster : moindre privilege
+# =============================================================================
+# Un compte de service par environnement, chacun limite a SON namespace :
+#   - jenkins-preprod ne peut agir que dans boutique-preprod ;
+#   - jenkins-prod ne peut agir que dans boutique-prod, et son identifiant
+#     n'est utilise par le pipeline CD qu'APRES l'approbation humaine.
+# Aucun droit sur le reste du cluster (noeuds, autres namespaces, kube-system).
+# Aucun droit sur les Secrets : Helm est configure pour stocker l'historique
+# de ses deploiements dans des ConfigMaps (HELM_DRIVER=configmap).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins-preprod
+  namespace: boutique-preprod
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deploiement-boutique
+  namespace: boutique-preprod
+rules:
+  # Ressources creees par le chart Helm de la boutique
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "serviceaccounts", "configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Lecture seule : suivi du deploiement (helm --atomic) et diagnostic
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  # Tunnel temporaire vers la boutique pour les tests (kubectl port-forward)
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-preprod-deploiement
+  namespace: boutique-preprod
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-preprod
+    namespace: boutique-preprod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deploiement-boutique
+---
+# Jeton d'acces longue duree du compte de service (lu par ci/generer-kubeconfig.sh)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jenkins-preprod-jeton
+  namespace: boutique-preprod
+  annotations:
+    kubernetes.io/service-account.name: jenkins-preprod
+type: kubernetes.io/service-account-token
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins-prod
+  namespace: boutique-prod
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deploiement-boutique
+  namespace: boutique-prod
+rules:
+  # Ressources creees par le chart Helm de la boutique
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["services", "serviceaccounts", "configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Lecture seule : suivi du deploiement (helm --atomic) et diagnostic
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  # Tunnel temporaire vers la boutique pour les tests (kubectl port-forward)
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-prod-deploiement
+  namespace: boutique-prod
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-prod
+    namespace: boutique-prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deploiement-boutique
+---
+# Jeton d'acces longue duree du compte de service (lu par ci/generer-kubeconfig.sh)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jenkins-prod-jeton
+  namespace: boutique-prod
+  annotations:
+    kubernetes.io/service-account.name: jenkins-prod
+type: kubernetes.io/service-account-token

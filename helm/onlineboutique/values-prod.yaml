@@ -16,6 +16,10 @@ services:
 frontendExternal:
   nodePort: 30081
 
+# Uniquement sur les noeuds de production (k8swn0, k8swn1)
+nodeSelector:
+  environnement: prod
+
 # Pas de faux clients en production
 loadgenerator:
   enabled: false

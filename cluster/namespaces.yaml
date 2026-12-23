@@ -1,0 +1,28 @@
+# =============================================================================
+# Namespaces des deux environnements de la boutique
+# =============================================================================
+# Pod Security Admission (controle integre a Kubernetes) au niveau « restricted »,
+# le plus strict : le cluster REFUSE tout pod qui tournerait en root, avec des
+# privileges, sans profil seccomp, etc. Le chart Helm respecte deja ce niveau ;
+# ce controle garantit qu'aucun deploiement ne pourra l'affaiblir.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boutique-preprod
+  labels:
+    environnement: preprod
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boutique-prod
+  labels:
+    environnement: prod
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

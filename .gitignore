@@ -27,3 +27,6 @@ pkg/
 release/wi-kubernetes-manifests.yaml
 vendor/
 gha-creds-*.json
+
+# Identifiants d acces au cluster (secrets, ne jamais versionner)
+kubeconfig-*
