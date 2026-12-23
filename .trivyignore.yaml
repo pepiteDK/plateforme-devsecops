@@ -1,0 +1,36 @@
+# =============================================================================
+# Exceptions au verrou de securite Trivy (seuil CVSS, voir ci/trivy_gate.py)
+# =============================================================================
+# Ce fichier est normalement VIDE : toute vulnerabilite au-dessus du seuil et
+# toute mauvaise configuration HIGH/CRITICAL doit etre corrigee.
+#
+# Une exception n'est admise que si la correction est impossible (besoin
+# fonctionnel, version corrigee incompatible...). Chaque exception DOIT avoir :
+#   - id          : identifiant (CVE-..., GHSA-..., KSV-..., DS-...) ;
+#   - paths       : le ou les fichiers concernes (jamais tout le depot) ;
+#   - expired_at  : date d'expiration (30 jours au plus) ; passee cette date,
+#                   Trivy ne l'ignore plus et le pipeline bloque de nouveau :
+#                   l'exception doit etre reexaminee et, si besoin, renouvelee ;
+#   - statement   : justification, mesures de compensation, personne qui
+#                   accepte le risque et date.
+# Toute modification passe par une pull request (branche main protegee).
+# Format : https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
+
+vulnerabilities: []
+
+misconfigurations:
+  - id: KSV-0056
+    paths:
+      - "cluster/rbac-jenkins.yaml"
+    expired_at: 2027-01-22
+    statement: >-
+      Le compte de service de deploiement de Jenkins doit creer et modifier les
+      Services et les NetworkPolicy de la boutique : ils font partie du chart
+      Helm, et les NetworkPolicy sont precisement la mesure qui isole la
+      preprod de la production. Compensation : droits limites a un seul
+      namespace par compte (Role, pas ClusterRole), aucun acces aux Secrets ni
+      aux autres namespaces, identifiant de production utilise seulement apres
+      approbation humaine, Pod Security Admission « restricted ».
+      Risque accepte par D. KONTE le 2026-12-23 ; a reexaminer chaque mois.
+
+secrets: []

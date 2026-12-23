@@ -31,15 +31,15 @@ def trivyDepot(String nom, String scanners, String optionsGate) {
                   .collect { "--skip-dirs '${it}'" }.join(' ')
 
     sh "mkdir -p ${trivyCache} trivy-depot && rm -f trivy-depot/${nom}-*"
-    // Trace dans le log des exceptions actives (lignes non commentees de .trivyignore)
-    sh 'echo "Exceptions .trivyignore actives :"; grep -vE "^[[:space:]]*(#|$)" .trivyignore || echo "  aucune"'
+    // Trace dans le log des exceptions actives (identifiants listes dans .trivyignore.yaml)
+    sh 'echo "Exceptions .trivyignore.yaml actives :"; grep -E "^[[:space:]]*- id:" .trivyignore.yaml || echo "  aucune"'
     def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
                 "-v ${trivyCache}:/cache -v ${env.WORKSPACE}:/depot:ro " +
                 "-v ${env.WORKSPACE}/trivy-depot:/reports ${env.TRIVY_IMAGE}"
 
-    // Exceptions acceptees et datees : .trivyignore (vide en temps normal)
+    // Exceptions acceptees, ciblees et datees : .trivyignore.yaml (vide en temps normal)
     sh "${trivy} fs --cache-dir /cache --quiet --timeout 30m ${scanners} ${ignores} " +
-       "--ignorefile /depot/.trivyignore " +
+       "--ignorefile /depot/.trivyignore.yaml " +
        "--format json --output /reports/${nom}-trivy.json /depot"
     sh "${trivy} convert --format table --output /reports/${nom}-trivy.txt /reports/${nom}-trivy.json"
     archiveArtifacts artifacts: "trivy-depot/${nom}-*", fingerprint: true
@@ -716,7 +716,7 @@ pipeline {
                     // Trivy n'a pas acces au socket Docker (donc pas de controle sur l'hote).
                     def trivy = "docker run --rm --user ${uid}:${gid} -e HOME=/tmp " +
                                 "-v ${trivyCache}:/cache -v ${env.WORKSPACE}/trivy-reports:/reports " +
-                                "-v ${env.WORKSPACE}/.trivyignore:/trivyignore:ro " +
+                                "-v ${env.WORKSPACE}/.trivyignore.yaml:/trivyignore.yaml:ro " +
                                 "${env.TRIVY_IMAGE}"
 
                     def echecs = []
@@ -728,7 +728,7 @@ pipeline {
                         // Un seul scan par image (vulnerabilites + secrets), rapport JSON complet.
                         // --timeout 30m : le premier scan telecharge aussi la base Java de Trivy
                         // (analyse des .jar), plus long que le delai par defaut de 5 minutes.
-                        sh "${trivy} image --cache-dir /cache --quiet --timeout 30m --ignorefile /trivyignore " +
+                        sh "${trivy} image --cache-dir /cache --quiet --timeout 30m --ignorefile /trivyignore.yaml " +
                            "--scanners vuln,secret --input /reports/${name}.tar " +
                            "--format json --output /reports/${name}-trivy.json"
 
