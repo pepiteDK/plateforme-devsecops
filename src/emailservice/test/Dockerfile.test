@@ -1,10 +1,10 @@
-FROM python:3.14.7-alpine
-
+# Image des tests unitaires et d'integration (Jenkins).
+# Variante « slim » (Debian, glibc) : pip y trouve des paquets precompiles
+# (roues manylinux) pour toutes les dependances, sans rien compiler. L'image
+# Alpine (musl) obligeait a compiler grpcio & co a chaque reconstruction.
+# Contexte de construction : src/emailservice (voir Jenkinsfile).
+FROM python:3.14.7-slim
 WORKDIR /email_server
-
-COPY src/emailservice/requirements.txt .
-COPY src/emailservice/requirements-dev.txt .
-
-RUN apk add --no-cache g++ linux-headers \
-    && pip install --no-cache-dir -r requirements-dev.txt pytest-cov
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements-dev.txt pytest-cov
 USER nobody
