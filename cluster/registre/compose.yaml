@@ -1,0 +1,29 @@
+# Registre d'images prive (Docker Registry), conteneurise comme SonarQube.
+# Lance par installer-registre.sh :  docker compose -p registre -f compose.yaml up -d
+# Conteneur obtenu : registre-registre-1
+services:
+  registre:
+    image: registry:3@sha256:5632e29d4a6e320ed59c1a137df0eb5180f5902d27f737f7ff0e337b5c4efa04
+    restart: unless-stopped
+    ports:
+      # uniquement sur l'adresse du reseau des VM (virbr0), jamais sur la box
+      - "192.168.122.1:5000:5000"
+    environment:
+      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registre.crt
+      REGISTRY_HTTP_TLS_KEY: /certs/registre.key
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: Registre DevSecOps
+      REGISTRY_AUTH_HTPASSWD_PATH: /auth/htpasswd
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    volumes:
+      - /var/lib/registre-boutique/donnees:/var/lib/registry
+      - /var/lib/registre-boutique/certs:/certs:ro
+      - /var/lib/registre-boutique/auth:/auth:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m

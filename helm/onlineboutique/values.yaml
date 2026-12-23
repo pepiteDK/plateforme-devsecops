@@ -8,11 +8,18 @@
 
 # --- Images des microservices ------------------------------------------------
 image:
-  # Compte Docker Hub : diakhala/<service>:<tag>
-  repository: diakhala
+  # Registre prive sur venus (Docker Registry, HTTPS + authentification) :
+  # 192.168.122.1:5000/boutique/<service>:<tag>. Aucune image ne passe par Docker Hub.
+  repository: 192.168.122.1:5000/boutique
   # Tag produit par la CI (<numero de build>-<commit>), impose au deploiement
   tag: "non-defini"
   pullPolicy: IfNotPresent
+
+# Secret de telechargement (compte « cluster » du registre). Cree par
+# l'administrateur dans chaque namespace (cluster/registre/creer-secret-pull.sh) :
+# Jenkins n'a aucun droit sur les Secrets, le chart y fait seulement reference.
+imagePullSecrets:
+  - name: registre-boutique
 
 # --- Securite des pods (appliquee a tous les services) -----------------------
 # Meme UID que l'instruction USER 1000 des Dockerfiles.
