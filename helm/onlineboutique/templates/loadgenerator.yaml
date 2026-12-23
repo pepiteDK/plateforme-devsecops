@@ -34,6 +34,10 @@ spec:
     spec:
       serviceAccountName: loadgenerator
       automountServiceAccountToken: {{ .Values.automountServiceAccountToken }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       terminationGracePeriodSeconds: 5
       restartPolicy: Always
       {{- with .Values.nodeSelector }}

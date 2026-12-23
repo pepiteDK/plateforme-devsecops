@@ -1,0 +1,165 @@
+// =============================================================================
+// Pipeline CD (livraison continue) - Online Boutique
+// =============================================================================
+// Deploie les images construites et validees par le pipeline CI (Jenkinsfile).
+// Le CD ne construit ni ne publie rien : le CI a deja publie les images validees
+// dans le registre prive (192.168.122.1:5000/boutique). Le CD verifie qu'elles y
+// sont, puis les DEPLOIE avec Helm en PREPRODUCTION et lance un test de fumee.
+// A venir : tests de securite en preprod (DAST, durcissement), validation
+// humaine, deploiement en production.
+//
+// Identifiants Jenkins utilises (jamais ecrits dans le depot) :
+//   - registre           : compte jenkins du registre prive (lecture des manifestes)
+//   - kubeconfig-preprod : acces limite au namespace boutique-preprod
+//                          (compte jenkins-preprod, voir cluster/rbac-jenkins.yaml)
+
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'IMAGE_TAG', defaultValue: '',
+               description: 'Tag des images construites et scannees par le CI, ex. 104-bc0af8f0 (voir le log du build CI : « Tag des images : ... »)')
+    }
+
+    environment {
+        // Registre prive (Docker Registry sur venus) et son autorite de certification
+        REGISTRE = '192.168.122.1:5000/boutique'
+        REGISTRE_CA = '/etc/docker/certs.d/192.168.122.1:5000/ca.crt'
+        // Helm fige par version ET digest (meme politique que Trivy dans le CI)
+        HELM_IMAGE = 'alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca'
+        CHART = 'helm/onlineboutique'
+        RELEASE = 'boutique'
+        NS_PREPROD = 'boutique-preprod'
+        // Adresse de l'API du cluster (VM k8scn0 sur venus, reseau d'administration)
+        API_HOTE = 'k8scn0'
+        API_IP = '192.168.122.10'
+    }
+
+    options {
+        // Un seul deploiement a la fois
+        disableConcurrentBuilds()
+        timeout(time: 45, unit: 'MINUTES')
+        timestamps()
+    }
+
+    stages {
+
+        stage('Verification des parametres') {
+            steps {
+                script {
+                    if (!(params.IMAGE_TAG ==~ /^[0-9]+-[0-9a-f]{7,40}$/)) {
+                        error "IMAGE_TAG invalide : '${params.IMAGE_TAG}'. Format attendu : <numero de build CI>-<commit>, ex. 104-bc0af8f0"
+                    }
+                    env.TAG = params.IMAGE_TAG
+                }
+            }
+        }
+
+        // Les 11 images doivent exister dans le registre prive au tag demande :
+        // elles n'y sont que si le build CI correspondant est passe au vert.
+        stage('Verification des images dans le registre') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'registre',
+                                                  usernameVariable: 'REG_USER',
+                                                  passwordVariable: 'REG_MDP')]) {
+                    sh '''
+                        set +x
+                        manquantes=""
+                        hote="${REGISTRE%%/*}"; depot="${REGISTRE#*/}"
+                        for service in adservice cartservice checkoutservice currencyservice \
+                                       emailservice frontend loadgenerator paymentservice \
+                                       productcatalogservice recommendationservice shippingservice; do
+                            code=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$REGISTRE_CA" \
+                                -u "$REG_USER:$REG_MDP" -I \
+                                -H 'Accept: application/vnd.oci.image.index.v1+json' \
+                                -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+                                -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+                                -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' \
+                                "https://$hote/v2/$depot/$service/manifests/$TAG")
+                            echo "$REGISTRE/$service:$TAG -> HTTP $code"
+                            [ "$code" = "200" ] || manquantes="$manquantes $service"
+                        done
+                        if [ -n "$manquantes" ]; then
+                            echo "Images absentes du registre :$manquantes"
+                            echo "Utiliser le tag d'un build CI vert (log CI : « Tag des images : ... »)."
+                            exit 1
+                        fi
+                        echo "Les 11 images du tag $TAG sont dans le registre prive."
+                    '''
+                }
+            }
+        }
+
+        stage('Verification du chart Helm') {
+            steps {
+                sh '''
+                    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+                        -v "$WORKSPACE:/apps:ro" -w /apps "$HELM_IMAGE" \
+                        lint "$CHART" -f "$CHART/values-preprod.yaml" --set image.tag="$TAG"
+                '''
+            }
+        }
+
+        stage('Deploiement en preprod') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG_PREPROD')]) {
+                    // Helm s'execute dans un conteneur ; l'historique des deploiements
+                    // est stocke en ConfigMaps (HELM_DRIVER=configmap) : le compte de
+                    // Jenkins n'a aucun droit sur les Secrets du cluster.
+                    // --atomic : si un pod ne demarre pas, retour automatique a la
+                    // revision precedente.
+                    sh '''
+                        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+                            -e HELM_DRIVER=configmap -e KUBECONFIG=/kube/config \
+                            -v "$KUBECONFIG_PREPROD:/kube/config:ro" \
+                            -v "$WORKSPACE:/apps:ro" -w /apps \
+                            --add-host "$API_HOTE:$API_IP" \
+                            "$HELM_IMAGE" \
+                            upgrade --install "$RELEASE" "$CHART" \
+                                --namespace "$NS_PREPROD" \
+                                -f "$CHART/values-preprod.yaml" \
+                                --set image.tag="$TAG" \
+                                --atomic --wait --timeout 10m --history-max 10
+                    '''
+                }
+            }
+        }
+
+        stage('Test de fumee preprod') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    // La preprod n'est pas exposee : tunnel temporaire « kubectl port-forward »
+                    // vers le frontend, ferme a la fin du test.
+                    sh '''
+                        set -e
+                        kubectl -n "$NS_PREPROD" get pods -o wide
+                        kubectl -n "$NS_PREPROD" port-forward svc/frontend 18080:80 > port-forward.log 2>&1 &
+                        PF=$!
+                        trap 'kill $PF 2>/dev/null || true' EXIT
+                        for i in $(seq 1 20); do
+                            curl -s -o /dev/null http://127.0.0.1:18080/_healthz && break
+                            sleep 2
+                        done
+                        echo "--- Sante du frontend"
+                        test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/_healthz)" = "200"
+                        echo "--- Page d'accueil (catalogue, devises, publicites, recommandations)"
+                        curl -s http://127.0.0.1:18080/ -o accueil.html -w 'HTTP %{http_code}\\n'
+                        grep -q "Online Boutique" accueil.html
+                        echo "--- Fiche produit"
+                        test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/product/OLJCESPC7Z)" = "200"
+                        echo "Test de fumee preprod : OK"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'rm -f port-forward.log accueil.html'
+        }
+        success {
+            echo "Preprod deployee avec les images ${env.TAG} (namespace ${env.NS_PREPROD})."
+        }
+    }
+}
