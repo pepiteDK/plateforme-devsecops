@@ -22,7 +22,7 @@ REG_ADDR="${REG_IP}:${REG_PORT}"
 BASE="/var/lib/registre-boutique"
 NOM="registre-boutique"
 DEPOT_REGISTRE="$(cd "$(dirname "$0")" && pwd)"
-IMAGE_REGISTRE="registry:3"   # meme valeur que compose.yaml
+IMAGE_REGISTRE="registry:3@sha256:5632e29d4a6e320ed59c1a137df0eb5180f5902d27f737f7ff0e337b5c4efa04"   # meme valeur que compose.yaml
 IMAGE_HTPASSWD="httpd:2.4-alpine"
 
 [ "$(id -u)" -eq 0 ] || { echo "A lancer en root (su -)." >&2; exit 1; }
