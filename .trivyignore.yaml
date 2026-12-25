@@ -8,6 +8,9 @@
 # fonctionnel, version corrigee incompatible...). Chaque exception DOIT avoir :
 #   - id          : identifiant (CVE-..., GHSA-..., KSV-..., DS-...) ;
 #   - paths       : le ou les fichiers concernes (jamais tout le depot) ;
+#     ou purls    : pour un paquet du systeme d'une image, le paquet ET sa
+#                   version exacte (des que la version change, l'exception ne
+#                   s'applique plus d'elle-meme) ;
 #   - expired_at  : date d'expiration (30 jours au plus) ; passee cette date,
 #                   Trivy ne l'ignore plus et le pipeline bloque de nouveau :
 #                   l'exception doit etre reexaminee et, si besoin, renouvelee ;
@@ -16,7 +19,64 @@
 # Toute modification passe par une pull request (branche main protegee).
 # Format : https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
 
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2026-146837
+    purls:
+      - "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.13"
+    expired_at: 2027-01-08
+    statement: >-
+      Bibliotheque C (libc6 2.39-0ubuntu8.13) de l'image de base officielle
+      mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled de cartservice.
+      Correctif publie par Ubuntu (8.14) mais pas encore integre par Microsoft :
+      la derniere image publiee (sha256:60f122b0..., verifiee le 2026-12-25) est
+      celle deja utilisee. Image chiseled sans apt ni shell : mise a jour
+      impossible dans le Dockerfile ; changer d'image de base ajouterait un
+      shell et un gestionnaire de paquets (plus de surface d'attaque).
+      Severite MEDIUM. Compensation : service interne non expose (ClusterIP,
+      NetworkPolicy), utilisateur non root, systeme de fichiers en lecture
+      seule, aucune capacite Linux, seccomp RuntimeDefault.
+      Exception limitee a cette version exacte de libc6 ; verification chaque
+      semaine de la sortie d'une image Microsoft corrigee (mise a jour du digest
+      puis suppression de l'exception).
+      Risque accepte par D. KONTE le 2026-12-25.
+  - id: CVE-2026-146838
+    purls:
+      - "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.13"
+    expired_at: 2027-01-08
+    statement: >-
+      Bibliotheque C (libc6 2.39-0ubuntu8.13) de l'image de base officielle
+      mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled de cartservice.
+      Correctif publie par Ubuntu (8.14) mais pas encore integre par Microsoft :
+      la derniere image publiee (sha256:60f122b0..., verifiee le 2026-12-25) est
+      celle deja utilisee. Image chiseled sans apt ni shell : mise a jour
+      impossible dans le Dockerfile ; changer d'image de base ajouterait un
+      shell et un gestionnaire de paquets (plus de surface d'attaque).
+      Severite MEDIUM. Compensation : service interne non expose (ClusterIP,
+      NetworkPolicy), utilisateur non root, systeme de fichiers en lecture
+      seule, aucune capacite Linux, seccomp RuntimeDefault.
+      Exception limitee a cette version exacte de libc6 ; verification chaque
+      semaine de la sortie d'une image Microsoft corrigee (mise a jour du digest
+      puis suppression de l'exception).
+      Risque accepte par D. KONTE le 2026-12-25.
+  - id: CVE-2026-148716
+    purls:
+      - "pkg:deb/ubuntu/libc6@2.39-0ubuntu8.13"
+    expired_at: 2027-01-08
+    statement: >-
+      Bibliotheque C (libc6 2.39-0ubuntu8.13) de l'image de base officielle
+      mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled de cartservice.
+      Correctif publie par Ubuntu (8.14) mais pas encore integre par Microsoft :
+      la derniere image publiee (sha256:60f122b0..., verifiee le 2026-12-25) est
+      celle deja utilisee. Image chiseled sans apt ni shell : mise a jour
+      impossible dans le Dockerfile ; changer d'image de base ajouterait un
+      shell et un gestionnaire de paquets (plus de surface d'attaque).
+      Severite MEDIUM. Compensation : service interne non expose (ClusterIP,
+      NetworkPolicy), utilisateur non root, systeme de fichiers en lecture
+      seule, aucune capacite Linux, seccomp RuntimeDefault.
+      Exception limitee a cette version exacte de libc6 ; verification chaque
+      semaine de la sortie d'une image Microsoft corrigee (mise a jour du digest
+      puis suppression de l'exception).
+      Risque accepte par D. KONTE le 2026-12-25.
 
 misconfigurations:
   - id: KSV-0056
