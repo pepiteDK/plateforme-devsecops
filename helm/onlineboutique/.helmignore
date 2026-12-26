@@ -1,6 +1,0 @@
-# Fichiers exclus du paquet du chart
-.git/
-*.swp
-*.bak
-*.tmp
-README.md
