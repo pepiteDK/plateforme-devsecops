@@ -131,6 +131,12 @@ pipeline {
         // DAST : ZAP explore la boutique (spider) puis analyse passivement toutes les
         // reponses (en-tetes de securite, cookies, fuites d'informations...). Aucune
         // attaque n'est envoyee : le scan actif (« full scan ») reste manuel.
+        // -P 8091 : le conteneur partage le reseau de venus (--network host) ; sans
+        //   cela, ZAP peut basculer sur son port par defaut 8080, deja pris par
+        //   Jenkins, et le scan s'arrete (constate lors d'un scan manuel).
+        // -z "-silent" : aucune connexion de ZAP vers Internet, donc aucune mise a
+        //   jour automatique de ses modules : l'image figee par empreinte reste
+        //   exactement celle qui est utilisee (resultats reproductibles).
         stage('DAST (OWASP ZAP)') {
             steps {
                 withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
@@ -141,7 +147,7 @@ pipeline {
                         code=0
                         timeout 900 docker run --rm --network host \
                             -v "$WORKSPACE/cd-rapports/zap:/zap/wrk:rw" \
-                            "$ZAP_IMAGE" zap-baseline.py -t "http://$IP" -m 3 -I \
+                            "$ZAP_IMAGE" zap-baseline.py -t "http://$IP" -m 3 -I -P 8091 -z "-silent" \
                                 -r zap-rapport.html -J zap-rapport.json -w zap-rapport.md \
                             || code=$?
                         echo "ZAP : code de sortie $code (0 = rien, 1 = alertes FAIL, 2 = alertes WARN, 3 = erreur du scan)"
