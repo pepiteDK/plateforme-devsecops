@@ -1,0 +1,28 @@
+# Plage d'adresses distribuee par MetalLB aux Services de type LoadBalancer.
+# Reseau dedie du cluster k8s_cluster_network0 (10.0.0.0/24, interface enp6s0
+# des noeuds, bridge virbr1 sur venus, mode NAT).
+#   10.0.0.1          venus
+#   10.0.0.2 a .5     noeuds (adresses fixes)
+#   10.0.0.100 a .120 MetalLB (cette plage)
+#   10.0.0.128 a .254 DHCP de libvirt (a ne pas recouvrir)
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: reseau-k8s
+  namespace: metallb-system
+spec:
+  addresses:
+    - 10.0.0.100-10.0.0.120
+---
+# Annonce des adresses en ARP (couche 2), uniquement sur le reseau du cluster :
+# elles ne debordent pas sur le reseau d'administration 192.168.122.0/24 (enp1s0).
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: reseau-k8s
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - reseau-k8s
+  interfaces:
+    - enp6s0
