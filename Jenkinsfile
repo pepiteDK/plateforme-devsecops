@@ -797,23 +797,6 @@ pipeline {
                 }
             }
         }
-
-        // 8. Enchainement CI -> CD : uniquement pour un build de main, et seulement
-        // si tous les stages precedents sont passes (sinon on n'arrive pas ici).
-        // Le CD recoit le tag EXACT de ce build : pas de copie a la main, et jamais
-        // le tag d'un build de branche. Le CD ne demarre donc jamais avant la fin
-        // du CI. wait: false : le CI se termine sans attendre le deploiement (le
-        // resultat du CD est visible dans son propre job).
-        stage('Declenchement du CD') {
-            when {
-                expression { env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'main' }
-            }
-            steps {
-                build job: 'Plateforme-DevSecOps-CD', wait: false,
-                      parameters: [string(name: 'IMAGE_TAG', value: env.IMAGE_TAG)]
-                echo "CD lance : deploiement en preprod de la version ${env.IMAGE_TAG}"
-            }
-        }
     }
 
     // Nettoyage apres chaque build, meme en echec : garde les images des 2 derniers
