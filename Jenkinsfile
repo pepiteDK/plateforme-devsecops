@@ -79,7 +79,14 @@ pipeline {
         // 1. Récupération du code source
         stage('Checkout GitHub') {
             steps {
-                checkout scm
+                script {
+                    // skipDefaultCheckout(true) : Jenkins ne remplit pas GIT_BRANCH tout seul.
+                    // On recupere la branche dans le resultat de checkout (ex. origin/main),
+                    // utilisee par le stage « Declenchement du CD ».
+                    def scmVars = checkout scm
+                    env.BRANCHE = scmVars.GIT_BRANCH ?: ''
+                    echo "Branche construite : ${env.BRANCHE}"
+                }
             }
         }
 
@@ -806,7 +813,7 @@ pipeline {
         // resultat du CD est visible dans son propre job).
         stage('Declenchement du CD') {
             when {
-                expression { env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'main' }
+                expression { env.BRANCHE == 'origin/main' || env.BRANCHE == 'main' }
             }
             steps {
                 build job: 'Plateforme-DevSecOps-CD', wait: false,
