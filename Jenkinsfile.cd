@@ -8,6 +8,7 @@
 //   1. Preparation  : version, rendu des manifestes, images dans le registre
 //   2. Deploiement  : test a blanc par le cluster, apply, attente des pods
 //   3. Test de fumee: boutique par son adresse MetalLB
+//   4. DAST (ZAP)   : scan de securite dynamique de la boutique en preprod
 //
 // Identifiants Jenkins : registre (compte jenkins du registre),
 //                        kubeconfig-preprod (compte jenkins-preprod).
@@ -24,6 +25,12 @@ pipeline {
         REGISTRE = '192.168.122.1:5000/boutique'
         REGISTRE_CA = '/etc/docker/certs.d/192.168.122.1:5000/ca.crt'
         NS = 'boutique-preprod'
+        // OWASP ZAP 2.17.1, fige par empreinte (jamais « stable » ou « latest »
+        // pour un outil de securite)
+        ZAP_IMAGE = 'ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c'
+        // « mesure » : rapport sans bloquer ; « bloquant » : les alertes FAIL
+        // (regles de ci/zap-regles.conf, a venir) font echouer le CD
+        ZAP_MODE = 'mesure'
     }
 
     options {
@@ -120,11 +127,52 @@ pipeline {
                 }
             }
         }
+
+        // DAST : ZAP explore la boutique (spider) puis analyse passivement toutes les
+        // reponses (en-tetes de securite, cookies, fuites d'informations...). Aucune
+        // attaque n'est envoyee : le scan actif (« full scan ») reste manuel.
+        stage('DAST (OWASP ZAP)') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        IP=$(kubectl -n "$NS" get svc frontend-external -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+                        # Dossier des rapports, inscriptible par l'utilisateur « zap » du conteneur
+                        mkdir -p cd-rapports/zap && chmod 777 cd-rapports/zap
+                        code=0
+                        timeout 900 docker run --rm --network host \
+                            -v "$WORKSPACE/cd-rapports/zap:/zap/wrk:rw" \
+                            "$ZAP_IMAGE" zap-baseline.py -t "http://$IP" -m 3 -I \
+                                -r zap-rapport.html -J zap-rapport.json -w zap-rapport.md \
+                            || code=$?
+                        echo "ZAP : code de sortie $code (0 = rien, 1 = alertes FAIL, 2 = alertes WARN, 3 = erreur du scan)"
+
+                        [ "$code" -ne 3 ] || { echo "Le scan ZAP n'a pas pu aller au bout."; exit 1; }
+                        [ -s cd-rapports/zap/zap-rapport.json ] || { echo "Rapport ZAP absent."; exit 1; }
+
+                        python3 - <<'EOF'
+import json
+d = json.load(open("cd-rapports/zap/zap-rapport.json"))
+ordre = {"High": 0, "Medium": 1, "Low": 2, "Informational": 3}
+alertes = [a for s in d.get("site", []) for a in s.get("alerts", [])]
+alertes.sort(key=lambda a: ordre.get(a["riskdesc"].split()[0], 9))
+print(f"{len(alertes)} types d'alertes :")
+for a in alertes:
+    print(f"  {a['riskdesc'].split()[0]:<14} {a['pluginid']:>6}  {a['name']}  ({a['count']} URL)")
+EOF
+
+                        if [ "$ZAP_MODE" = "bloquant" ] && [ "$code" -eq 1 ]; then
+                            echo "DAST : alertes bloquantes (voir zap-rapport.html)."; exit 1
+                        fi
+                        echo "DAST : rapport dans les artefacts (cd-rapports/zap/zap-rapport.html), mode $ZAP_MODE."
+                    '''
+                }
+            }
+        }
     }
 
     post {
         always {
-            archiveArtifacts artifacts: 'cd-rapports/*', allowEmptyArchive: true
+            archiveArtifacts artifacts: 'cd-rapports/**', allowEmptyArchive: true
         }
         success {
             echo "Preprod deployee : version ${env.TAG}"
