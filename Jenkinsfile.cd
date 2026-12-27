@@ -1,0 +1,133 @@
+// =============================================================================
+// Pipeline CD - Online Boutique en PREPRODUCTION
+// =============================================================================
+// Deploie les images publiees par le CI dans le registre prive.
+// Manifestes : release/kubernetes-manifests.yaml (origine, non modifie)
+//              + surcouche Kustomize deploy/preprod (adaptations au cluster).
+//
+//   1. Preparation  : version, rendu des manifestes, images dans le registre
+//   2. Deploiement  : test a blanc par le cluster, apply, attente des pods
+//   3. Test de fumee: boutique par son adresse MetalLB
+//
+// Identifiants Jenkins : registre (compte jenkins du registre),
+//                        kubeconfig-preprod (compte jenkins-preprod).
+
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'IMAGE_TAG', defaultValue: '',
+               description: 'Tag a deployer (ex. 107-ccd94d87). Vide = dernier tag publie par le CI.')
+    }
+
+    environment {
+        REGISTRE = '192.168.122.1:5000/boutique'
+        REGISTRE_CA = '/etc/docker/certs.d/192.168.122.1:5000/ca.crt'
+        NS = 'boutique-preprod'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    stages {
+
+        stage('Preparation') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'registre',
+                                                  usernameVariable: 'REG_USER',
+                                                  passwordVariable: 'REG_MDP')]) {
+                    script {
+                        // Version : tag donne, sinon dernier tag publie (plus grand numero de build)
+                        def tag = params.IMAGE_TAG?.trim()
+                        if (!tag) {
+                            tag = sh(returnStdout: true, script: '''
+                                set +x
+                                curl -s --cacert "$REGISTRE_CA" -u "$REG_USER:$REG_MDP" \
+                                    "https://${REGISTRE%%/*}/v2/${REGISTRE#*/}/frontend/tags/list" \
+                                  | python3 -c 'import json,sys; t=[x for x in json.load(sys.stdin).get("tags") or [] if x.split("-")[0].isdigit()]; print(max(t, key=lambda x:int(x.split("-")[0])) if t else "")'
+                            ''').trim()
+                        }
+                        if (!(tag ==~ /^[0-9]+-[0-9a-f]{7,40}$/)) {
+                            error "Tag invalide ou introuvable : '${tag}' (format <build CI>-<commit>)"
+                        }
+                        env.TAG = tag
+                        currentBuild.description = "preprod : ${tag}"
+                    }
+                    // Rendu de la surcouche, puis tag de la version choisie sur les 11 images.
+                    // --load-restrictor : la surcouche (deploy/preprod) lit release/, situe hors
+                    // de son dossier, ce que Kustomize refuse par defaut.
+                    sh '''
+                        set +x
+                        mkdir -p cd-rapports
+                        kubectl kustomize --load-restrictor=LoadRestrictionsNone deploy/preprod \
+                          | sed -E "s#(${REGISTRE}/[a-z]+):[^[:space:]\\"]+#\\1:${TAG}#" > cd-rapports/manifestes-preprod.yaml
+                        echo "Version : $TAG"
+                        manquantes=""
+                        for image in $(grep -oE "${REGISTRE}/[a-z]+:[^[:space:]]+" cd-rapports/manifestes-preprod.yaml | sort -u); do
+                            depot="${image#*/}"; depot="${depot%:*}"
+                            code=$(curl -s -I -o /dev/null -w '%{http_code}' --cacert "$REGISTRE_CA" -u "$REG_USER:$REG_MDP" \
+                                -H 'Accept: application/vnd.oci.image.index.v1+json' \
+                                -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+                                -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+                                "https://${REGISTRE%%/*}/v2/$depot/manifests/$TAG")
+                            echo "$image -> $code"
+                            [ "$code" = "200" ] || manquantes="$manquantes ${depot##*/}"
+                        done
+                        [ -z "$manquantes" ] || { echo "Absentes du registre :$manquantes"; exit 1; }
+                    '''
+                }
+            }
+        }
+
+        stage('Deploiement en preprod') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        # Test a blanc : schemas, droits de jenkins-preprod, Pod Security « restricted »
+                        kubectl apply --dry-run=server -n "$NS" -f cd-rapports/manifestes-preprod.yaml 2> cd-rapports/alertes.txt \\
+                            || { cat cd-rapports/alertes.txt; echo "Manifestes refuses par le cluster"; exit 1; }
+                        cat cd-rapports/alertes.txt
+                        if grep -qi PodSecurity cd-rapports/alertes.txt; then echo "Pod Security refuse les manifestes"; exit 1; fi
+
+                        kubectl apply -n "$NS" -f cd-rapports/manifestes-preprod.yaml
+                        for d in $(kubectl get deploy -n "$NS" -o name); do
+                            kubectl rollout status -n "$NS" "$d" --timeout=300s || {
+                                kubectl get pods -n "$NS" -o wide
+                                kubectl get events -n "$NS" --sort-by=.lastTimestamp | tail -20
+                                echo "Echec. Retour arriere : relancer avec le tag precedent."; exit 1; }
+                        done
+                        kubectl get pods -n "$NS" -o wide
+                    '''
+                }
+            }
+        }
+
+        stage('Test de fumee') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        IP=$(kubectl -n "$NS" get svc frontend-external -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+                        [ -n "$IP" ] || { echo "Pas d'adresse MetalLB pour frontend-external"; exit 1; }
+                        echo "Boutique preprod : http://$IP"
+                        test "$(curl -s -m10 -o /dev/null -w '%{http_code}' "http://$IP/_healthz")" = "200"
+                        curl -s -m20 "http://$IP/" | grep -q "Online Boutique"
+                        test "$(curl -s -m20 -o /dev/null -w '%{http_code}' "http://$IP/product/OLJCESPC7Z")" = "200"
+                        echo "Test de fumee : OK"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'cd-rapports/*', allowEmptyArchive: true
+        }
+        success {
+            echo "Preprod deployee : version ${env.TAG}"
+        }
+    }
+}
