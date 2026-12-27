@@ -5,8 +5,10 @@
 # Kustomize lui applique ici les adaptations necessaires a notre cluster, qui
 # etaient faites a la main par « kubectl patch ».
 #
-# Rendu :      kubectl kustomize deploy/preprod
-# Deploiement : kubectl apply -k deploy/preprod   (fait par Jenkinsfile.cd)
+# Rendu :       kubectl kustomize --load-restrictor=LoadRestrictionsNone deploy/preprod
+# Deploiement : ... | kubectl apply -n boutique-preprod -f -   (fait par Jenkinsfile.cd)
+# --load-restrictor est necessaire : release/ est hors du dossier de la surcouche,
+# ce que Kustomize refuse par defaut (« is not in or below »).
 # Le pipeline CD remplace le tag des images par celui du build CI a deployer.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
