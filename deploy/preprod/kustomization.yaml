@@ -1,0 +1,65 @@
+# =============================================================================
+# Surcouche Kustomize « preprod » des manifestes d'origine (release/)
+# =============================================================================
+# Le fichier de Google (release/kubernetes-manifests.yaml) n'est pas modifie :
+# Kustomize lui applique ici les adaptations necessaires a notre cluster, qui
+# etaient faites a la main par « kubectl patch ».
+#
+# Rendu :      kubectl kustomize deploy/preprod
+# Deploiement : kubectl apply -k deploy/preprod   (fait par Jenkinsfile.cd)
+# Le pipeline CD remplace le tag des images par celui du build CI a deployer.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: boutique-preprod
+
+resources:
+  - ../../release/kubernetes-manifests.yaml
+
+patches:
+  # 1. Le registre prive exige un compte : secret « registre-boutique » (compte
+  #    cluster, cree par l'administrateur) donne aux comptes de service.
+  - target:
+      kind: ServiceAccount
+    patch: |-
+      - op: add
+        path: /imagePullSecrets
+        value:
+          - name: registre-boutique
+
+  # 2. Pod Security « restricted » (namespace) : profil seccomp obligatoire,
+  #    absent des manifestes d'origine (sans lui, aucun pod n'est cree).
+  # 3. Placement sur le noeud preprod (k8swn2) : label et marque environnement=preprod.
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/securityContext/seccompProfile
+        value:
+          type: RuntimeDefault
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value:
+          environnement: preprod
+      - op: add
+        path: /spec/template/spec/tolerations
+        value:
+          - key: environnement
+            operator: Equal
+            value: preprod
+            effect: NoSchedule
+
+  # 4. Services Python lents a demarrer (0,2 CPU) : sans sonde de demarrage, la
+  #    sonde de vie les tue avant la fin du demarrage (Exit Code 137).
+  #    Au plus 24 x 5 s = 2 minutes ; les autres sondes sont inchangees.
+  - target:
+      kind: Deployment
+      name: (emailservice|recommendationservice)
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/startupProbe
+        value:
+          grpc:
+            port: 8080
+          periodSeconds: 5
+          failureThreshold: 24

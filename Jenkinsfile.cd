@@ -1,0 +1,254 @@
+// =============================================================================
+// Pipeline CD (livraison continue) - Online Boutique en PREPRODUCTION
+// =============================================================================
+// Deploie les images construites, testees, scannees et publiees par le CI dans
+// le registre prive. Le CD ne construit et ne publie rien.
+//
+// Manifestes : release/kubernetes-manifests.yaml (projet d'origine, non modifie)
+//              + surcouche Kustomize deploy/preprod (adaptations au cluster).
+//
+//   1. Choix de la version      : tag donne, ou dernier tag publie par le CI
+//   2. Validation des manifestes: rendu Kustomize, images presentes dans le
+//                                 registre, test a blanc par le cluster
+//                                 (Pod Security « restricted », RBAC)
+//   3. Deploiement en preprod   : kubectl apply + attente des 12 deploiements
+//   4. Verification             : pods sur le noeud preprod, images en cours =
+//                                 images publiees par le CI (empreintes)
+//   5. Test de fumee            : boutique par son adresse MetalLB
+//
+// Identifiants Jenkins (jamais ecrits dans le depot) :
+//   - registre           : compte jenkins du registre prive (lecture)
+//   - kubeconfig-preprod : compte jenkins-preprod, limite au namespace
+//                          boutique-preprod (cluster/rbac-jenkins.yaml)
+
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'IMAGE_TAG', defaultValue: '',
+               description: 'Tag a deployer (ex. 107-ccd94d87). Vide = dernier tag publie dans le registre par un build CI vert.')
+    }
+
+    environment {
+        REGISTRE = '192.168.122.1:5000/boutique'
+        REGISTRE_CA = '/etc/docker/certs.d/192.168.122.1:5000/ca.crt'
+        NS = 'boutique-preprod'
+        SURCOUCHE = 'deploy/preprod'
+        SERVICES = 'adservice cartservice checkoutservice currencyservice emailservice frontend loadgenerator paymentservice productcatalogservice recommendationservice shippingservice'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    stages {
+
+        // ---------------------------------------------------------------------
+        stage('Choix de la version') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'registre',
+                                                  usernameVariable: 'REG_USER',
+                                                  passwordVariable: 'REG_MDP')]) {
+                    script {
+                        def tag = params.IMAGE_TAG?.trim()
+                        if (!tag) {
+                            // Dernier tag publie : plus grand numero de build CI
+                            tag = sh(returnStdout: true, script: '''
+                                set +x
+                                curl -s --cacert "$REGISTRE_CA" -u "$REG_USER:$REG_MDP" \
+                                    "https://${REGISTRE%%/*}/v2/${REGISTRE#*/}/frontend/tags/list" \
+                                  | python3 -c 'import json,sys; t=json.load(sys.stdin).get("tags") or []; t=[x for x in t if x.split("-")[0].isdigit()]; print(max(t, key=lambda x:int(x.split("-")[0])) if t else "")'
+                            ''').trim()
+                            echo "Aucun tag donne : dernier tag publie = ${tag}"
+                        }
+                        if (!(tag ==~ /^[0-9]+-[0-9a-f]{7,40}$/)) {
+                            error "Tag invalide ou introuvable : '${tag}'. Format attendu : <build CI>-<commit>, ex. 107-ccd94d87"
+                        }
+                        env.TAG = tag
+                        currentBuild.description = "preprod : ${tag}"
+                        echo "Version a deployer : ${env.TAG}"
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        stage('Validation des manifestes') {
+            steps {
+                // 2a. Rendu : surcouche preprod + tag de la version choisie, dans un
+                // dossier du workspace (le depot n'est pas modifie).
+                sh '''
+                    rm -rf cd-build cd-rapports && mkdir -p cd-build cd-rapports
+                    {
+                        echo "apiVersion: kustomize.config.k8s.io/v1beta1"
+                        echo "kind: Kustomization"
+                        echo "resources:"
+                        echo "  - ../$SURCOUCHE"
+                        echo "images:"
+                        for s in $SERVICES; do
+                            echo "  - name: $REGISTRE/$s"
+                            echo "    newTag: \\"$TAG\\""
+                        done
+                    } > cd-build/kustomization.yaml
+                    kubectl kustomize cd-build > cd-rapports/manifestes-preprod.yaml
+                    echo "Objets generes :"
+                    grep -E "^kind:" cd-rapports/manifestes-preprod.yaml | sort | uniq -c
+                '''
+
+                // 2b. Les 11 images de cette version doivent etre dans le registre ;
+                // leur empreinte est conservee pour la verification (stage 4).
+                withCredentials([usernamePassword(credentialsId: 'registre',
+                                                  usernameVariable: 'REG_USER',
+                                                  passwordVariable: 'REG_MDP')]) {
+                    sh '''
+                        set +x
+                        grep -oE "image: *${REGISTRE}/[^ ]+" cd-rapports/manifestes-preprod.yaml \
+                            | sed -E 's/^image: *//' | sort -u > cd-rapports/images.txt
+                        nb=$(wc -l < cd-rapports/images.txt)
+                        [ "$nb" -eq 11 ] || { echo "11 images attendues, $nb trouvees"; cat cd-rapports/images.txt; exit 1; }
+                        : > cd-rapports/empreintes-attendues.txt
+                        manquantes=""
+                        while read -r image; do
+                            depot="${image#*/}"; depot="${depot%:*}"; tag="${image##*:}"
+                            entetes=$(curl -s -I --cacert "$REGISTRE_CA" -u "$REG_USER:$REG_MDP" \
+                                -H 'Accept: application/vnd.oci.image.index.v1+json' \
+                                -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
+                                -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+                                -H 'Accept: application/vnd.docker.distribution.manifest.list.v2+json' \
+                                "https://${REGISTRE%%/*}/v2/$depot/manifests/$tag")
+                            code=$(printf '%s' "$entetes" | head -1 | awk '{print $2}')
+                            empreinte=$(printf '%s' "$entetes" | tr -d '\\r' | awk -F': ' 'tolower($1)=="docker-content-digest"{print $2}')
+                            echo "$image -> HTTP $code $empreinte"
+                            if [ "$code" = "200" ] && [ -n "$empreinte" ]; then
+                                echo "${depot##*/} $empreinte" >> cd-rapports/empreintes-attendues.txt
+                            else
+                                manquantes="$manquantes ${depot##*/}"
+                            fi
+                        done < cd-rapports/images.txt
+                        [ -z "$manquantes" ] || { echo "Absentes du registre :$manquantes (le tag $TAG ne vient pas d'un build CI vert)"; exit 1; }
+                        echo "Les 11 images du tag $TAG sont dans le registre prive."
+                    '''
+                }
+
+                // 2c. Test a blanc : le cluster controle les manifestes avec ses vraies
+                // regles (schemas, droits de jenkins-preprod, Pod Security « restricted »)
+                // sans rien creer ni modifier.
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        code=0
+                        kubectl apply --dry-run=server -n "$NS" -f cd-rapports/manifestes-preprod.yaml \
+                            2> cd-rapports/dry-run-alertes.txt || code=$?
+                        cat cd-rapports/dry-run-alertes.txt
+                        [ "$code" -eq 0 ] || { echo "Manifestes refuses par le cluster (code $code)."; exit 1; }
+                        if grep -qi "PodSecurity" cd-rapports/dry-run-alertes.txt; then
+                            echo "Les manifestes violent la politique Pod Security « restricted »."; exit 1
+                        fi
+                        echo "Manifestes acceptes par le cluster."
+                    '''
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        stage('Deploiement en preprod') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        kubectl apply -n "$NS" -f cd-rapports/manifestes-preprod.yaml
+                        echo "--- Attente des 12 deploiements (5 minutes au plus chacun)"
+                        echec=""
+                        for d in $(kubectl get deploy -n "$NS" -o name); do
+                            kubectl rollout status -n "$NS" "$d" --timeout=300s || echec="$echec $d"
+                        done
+                        if [ -n "$echec" ]; then
+                            echo "Deploiements non prets :$echec"
+                            kubectl get pods -n "$NS" -o wide
+                            kubectl get events -n "$NS" --sort-by=.lastTimestamp | tail -25
+                            echo "Retour arriere : relancer ce pipeline avec le tag de la version precedente."
+                            exit 1
+                        fi
+                    '''
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        stage('Verification du deploiement') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        # Attente de la fin d'arret des pods de l'ancienne version (90 s au plus)
+                        for i in $(seq 1 30); do
+                            [ -z "$(kubectl -n "$NS" get pods -o jsonpath='{.items[*].metadata.deletionTimestamp}')" ] && break
+                            sleep 3
+                        done
+                        kubectl -n "$NS" get pods -o wide
+
+                        echo "--- Placement : tous les pods sur un noeud preprod"
+                        kubectl -n "$NS" get pods \
+                            -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.nodeName}{" "}{.spec.nodeSelector.environnement}{"\\n"}{end}' \
+                            > cd-rapports/placement.txt
+                        hors=$(awk '$3 != "preprod"' cd-rapports/placement.txt)
+                        [ -z "$hors" ] || { echo "Pods hors preprod :"; echo "$hors"; exit 1; }
+                        echo "OK : $(wc -l < cd-rapports/placement.txt) pods sur $(awk '{print $2}' cd-rapports/placement.txt | sort -u | tr '\\n' ' ')"
+
+                        echo "--- Images en cours = images publiees par le CI (empreintes sha256)"
+                        kubectl -n "$NS" get pods \
+                            -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.image}{" "}{.imageID}{"\\n"}{end}{end}' \
+                            | grep "^$REGISTRE/" | sort -u > cd-rapports/images-en-cours.txt
+                        ecarts=0
+                        while read -r service attendue; do
+                            reelle=$(awk -v s="$REGISTRE/$service:" 'index($1, s) == 1 {print $2}' cd-rapports/images-en-cours.txt | sed 's/.*@//' | sort -u)
+                            if [ "$reelle" = "$attendue" ]; then
+                                echo "OK     $service $attendue"
+                            else
+                                echo "ECART  $service attendue=$attendue en-cours=${reelle:-aucune}"; ecarts=$((ecarts + 1))
+                            fi
+                        done < cd-rapports/empreintes-attendues.txt
+                        [ "$ecarts" -eq 0 ] || { echo "$ecarts service(s) n'executent pas l'image validee par le CI."; exit 1; }
+                    '''
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        stage('Test de fumee preprod') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig-preprod', variable: 'KUBECONFIG')]) {
+                    // Adresse attribuee par MetalLB au frontend (joignable depuis venus)
+                    sh '''
+                        IP=""
+                        for i in $(seq 1 20); do
+                            IP=$(kubectl -n "$NS" get svc frontend-external -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+                            [ -n "$IP" ] && break; sleep 3
+                        done
+                        [ -n "$IP" ] || { echo "Aucune adresse MetalLB pour frontend-external."; exit 1; }
+                        echo "Boutique preprod : http://$IP"
+                        for i in $(seq 1 20); do
+                            curl -s -m5 -o /dev/null "http://$IP/_healthz" && break; sleep 3
+                        done
+                        echo "--- Sante du frontend"
+                        test "$(curl -s -m10 -o /dev/null -w '%{http_code}' "http://$IP/_healthz")" = "200"
+                        echo "--- Page d'accueil (catalogue, devises, publicites, recommandations)"
+                        curl -s -m20 "http://$IP/" -o cd-rapports/accueil.html -w 'HTTP %{http_code} en %{time_total} s\\n'
+                        grep -q "Online Boutique" cd-rapports/accueil.html
+                        echo "--- Fiche produit"
+                        test "$(curl -s -m20 -o /dev/null -w '%{http_code}' "http://$IP/product/OLJCESPC7Z")" = "200"
+                        echo "Test de fumee preprod : OK (http://$IP)"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'cd-rapports/*.txt, cd-rapports/*.yaml', allowEmptyArchive: true, fingerprint: true
+        }
+        success {
+            echo "Preprod deployee : version ${env.TAG}, namespace ${env.NS}."
+        }
+    }
+}
