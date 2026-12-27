@@ -19,8 +19,6 @@ pipeline {
     parameters {
         string(name: 'IMAGE_TAG', defaultValue: '',
                description: 'Tag a deployer (ex. 107-ccd94d87). Vide = dernier tag publie par le CI.')
-        booleanParam(name: 'SCAN_ACTIF', defaultValue: false,
-               description: 'DAST : scan ACTIF de ZAP (attaques, 20 a 60 minutes) au lieu du scan passif (3 a 5 minutes). A cocher ponctuellement, pas a chaque deploiement.')
     }
 
     environment {
@@ -37,7 +35,7 @@ pipeline {
 
     options {
         disableConcurrentBuilds()
-        timeout(time: 120, unit: 'MINUTES')   // le scan actif ZAP peut durer une heure
+        timeout(time: 30, unit: 'MINUTES')
         timestamps()
     }
 
@@ -132,8 +130,7 @@ pipeline {
 
         // DAST : ZAP explore la boutique (spider) puis analyse passivement toutes les
         // reponses (en-tetes de securite, cookies, fuites d'informations...). Aucune
-        // attaque n'est envoyee. Le scan actif (« full scan » : injections, XSS...)
-        // n'est lance que si le parametre SCAN_ACTIF est coche.
+        // attaque n'est envoyee : le scan actif (« full scan ») reste manuel.
         // -P 8091 : le conteneur partage le reseau de venus (--network host) ; sans
         //   cela, ZAP peut basculer sur son port par defaut 8080, deja pris par
         //   Jenkins, et le scan s'arrete (constate lors d'un scan manuel).
@@ -147,16 +144,10 @@ pipeline {
                         IP=$(kubectl -n "$NS" get svc frontend-external -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
                         # Dossier des rapports, inscriptible par l'utilisateur « zap » du conteneur
                         mkdir -p cd-rapports/zap && chmod 777 cd-rapports/zap
-                        # Scan passif (par defaut) ou actif (parametre SCAN_ACTIF)
-                        if [ "$SCAN_ACTIF" = "true" ]; then
-                            SCRIPT=zap-full-scan.py; DUREE=5400; echo "DAST : scan ACTIF (attaques), 90 minutes au plus"
-                        else
-                            SCRIPT=zap-baseline.py;  DUREE=900;  echo "DAST : scan passif, 15 minutes au plus"
-                        fi
                         code=0
-                        timeout "$DUREE" docker run --rm --network host \
+                        timeout 900 docker run --rm --network host \
                             -v "$WORKSPACE/cd-rapports/zap:/zap/wrk:rw" \
-                            "$ZAP_IMAGE" "$SCRIPT" -t "http://$IP" -m 3 -I -P 8091 -z "-silent" \
+                            "$ZAP_IMAGE" zap-baseline.py -t "http://$IP" -m 3 -I -P 8091 -z "-silent" \
                                 -r zap-rapport.html -J zap-rapport.json -w zap-rapport.md \
                             || code=$?
                         echo "ZAP : code de sortie $code (0 = rien, 1 = alertes FAIL, 2 = alertes WARN, 3 = erreur du scan)"
