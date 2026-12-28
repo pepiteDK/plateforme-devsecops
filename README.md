@@ -50,27 +50,87 @@ Les descriptions Protocol Buffers sont disponibles dans le répertoire [protos](
 
 ## Architecture de l'infrastructure DevSecOps
 
-L'infrastructure cible repose sur quatre machines virtuelles hébergées dans un environnement local.
+L'infrastructure est hébergée sur une machine physique, **venus** (RHEL 9, 8 CPU, 15 Go de mémoire), qui exécute les outils DevSecOps dans des conteneurs Docker et le cluster Kubernetes dans des machines virtuelles (KVM/libvirt).
 
-| Machine virtuelle | Rôle | Composants |
+| Machine | Rôle | Composants |
 |---|---|---|
-| VM 1 | Intégration et sécurité | Docker Engine, Jenkins, SonarQube, Trivy et registre privé local. |
-| VM 2 | Kubernetes Control Plane | Gestion du cluster Kubernetes. |
-| VM 3 | Kubernetes Worker 1 | Exécution des applications conteneurisées. |
-| VM 4 | Kubernetes Worker 2 | Exécution des applications conteneurisées. |
+| venus (hôte) | Intégration, sécurité, registre | Jenkins, SonarQube et PostgreSQL, Trivy, OWASP ZAP, registre d'images privé (Docker Registry) |
+| `k8scn0` | Control plane Kubernetes | API, planificateur, etcd, Calico, MetalLB |
+| `k8swn2` | Worker **préproduction** | namespace `boutique-preprod` (label et marque `environnement=preprod`) |
+| `k8swn0`, `k8swn1` | Workers **production** | namespace `boutique-prod` (label `environnement=prod`) |
 
-Le moteur Docker sera utilisé pour construire les images. Le cluster Kubernetes utilisera son propre environnement d'exécution de conteneurs.
+| Réseau | Plage | Usage |
+|---|---|---|
+| Administration (`virbr0`) | `192.168.122.0/24` | SSH, API Kubernetes, registre privé (`192.168.122.1:5000`) |
+| Cluster (`virbr1`) | `10.0.0.0/24` | trafic Kubernetes, tunnel IP-in-IP de Calico, adresses MetalLB (`10.0.0.100`–`10.0.0.120`) |
 
-## Pipeline DevSecOps cible
+Kubernetes 1.36 (kubeadm, containerd), réseau Calico (IP-in-IP), répartiteur de charge MetalLB (mode L2), Pod Security « restricted » sur les namespaces de l'application.
 
-Le processus d'automatisation envisagé suit les étapes suivantes :
+## Chaîne DevSecOps
 
-1. **Récupération du code source :** Jenkins récupère le code depuis le dépôt GitHub.
-2. **Analyse de qualité :** SonarQube examine le code source et détecte les problèmes de qualité.
-3. **Construction :** Docker construit les images des microservices.
-4. **Analyse de sécurité :** Trivy analyse les images à la recherche de vulnérabilités.
-5. **Publication :** les images validées sont envoyées vers le registre privé local.
-6. **Déploiement :** Jenkins déclenche le déploiement des applications sur le cluster Kubernetes.
+```text
+push sur main
+  └─► CI (Jenkinsfile)
+        scans du dépôt (IaC, secrets, dépendances) → tests unitaires et d'intégration
+        → SonarQube (Quality Gates) → construction des images → Trivy (seuil CVSS 4.0, bloquant)
+        → publication dans le registre privé
+        └─► CD (Jenkinsfile.cd), déclenché automatiquement avec le tag du build
+              préparation → déploiement en préproduction → test de fumée → DAST (OWASP ZAP)
+```
+
+### Pipeline CI — `Jenkinsfile`
+
+| Étape | Outil | Rôle |
+|---|---|---|
+| Scan du dépôt | Trivy (fs) | mauvaises configurations IaC, secrets, dépendances vulnérables |
+| Tests | Go, .NET, Node.js, Python, Gradle | tests unitaires et d'intégration des 11 services |
+| Qualité | SonarQube | analyse statique, deux Quality Gates bloquants |
+| Images | Docker | construction des 11 images (`<build>-<commit>`) |
+| Sécurité des images | Trivy | verrou : toute vulnérabilité corrigeable de score CVSS ≥ 4.0 bloque ; exceptions justifiées et datées dans `.trivyignore.yaml` |
+| Publication | Docker Registry | images poussées dans `192.168.122.1:5000/boutique` (HTTPS, authentification) |
+| Enchaînement | Jenkins | sur `main` uniquement : lancement du CD avec le tag du build |
+
+### Pipeline CD — `Jenkinsfile.cd`
+
+| Étape | Rôle |
+|---|---|
+| Préparation | version (tag reçu du CI, ou dernier tag publié), rendu des manifestes (`release/` + surcouche `deploy/preprod`), présence des 11 images dans le registre |
+| Déploiement en préproduction | test à blanc par le cluster (Pod Security, droits), `kubectl apply`, attente des 12 services |
+| Test de fumée | santé, page d'accueil et fiche produit, par l'adresse MetalLB |
+| DAST | OWASP ZAP, scan passif (baseline) ; rapports HTML/JSON/Markdown en artefacts |
+
+Le scan **actif** de ZAP (attaques : injections, XSS, XXE, Log4Shell…) est lancé manuellement chaque semaine sur la préproduction.
+
+## Déploiement
+
+### Préproduction (automatique)
+
+Un build vert du CI sur `main` déploie automatiquement la préproduction. Pour la redéployer à la main, ou revenir à une version précédente : job **Plateforme-DevSecOps-CD** → **Lancer un build avec des paramètres** → `IMAGE_TAG` (vide = dernière version publiée).
+
+Sans Jenkins, depuis venus (administrateur du cluster) :
+
+```bash
+kubectl apply -n boutique-preprod -f cd-rapports/manifestes-preprod.yaml
+```
+
+### Vérifier la préproduction
+
+```bash
+kubectl get pods -n boutique-preprod -o wide        # 12 pods en 1/1 Running sur k8swn2
+kubectl get svc frontend-external -n boutique-preprod   # adresse MetalLB (EXTERNAL-IP)
+curl -s -o /dev/null -w '%{http_code}\n' http://10.0.0.100/   # 200
+```
+
+La boutique est accessible depuis venus sur **http://10.0.0.100**.
+
+### Production (à venir)
+
+La production sera déployée après validation humaine, sur les nœuds `k8swn0` et `k8swn1`, dans le namespace `boutique-prod` (déjà créé). Vérification :
+
+```bash
+kubectl get pods -n boutique-prod -o wide           # pods sur k8swn0 et k8swn1
+kubectl get svc frontend-external -n boutique-prod
+```
 
 ## Technologies utilisées
 
@@ -79,56 +139,36 @@ Le processus d'automatisation envisagé suit les étapes suivantes :
 | Gestion du code source | Git, GitHub |
 | Automatisation CI/CD | Jenkins |
 | Conteneurisation | Docker |
-| Analyse de qualité | SonarQube |
-| Analyse de vulnérabilités | Trivy |
-| Orchestration | Kubernetes |
+| Analyse de qualité (SAST) | SonarQube |
+| Analyse de vulnérabilités (SCA, IaC, images) | Trivy |
+| Analyse dynamique (DAST) | OWASP ZAP |
+| Registre d'images | Docker Registry (privé, HTTPS) |
+| Orchestration | Kubernetes (kubeadm), Calico, MetalLB |
 | Gestion des manifestes | Kustomize |
-| Registre d'images | Docker Registry |
-| Tests et validation | GitHub Actions, kubectl |
 
 ## Organisation du dépôt
 
 ```text
-microservices-demo/
-├── .github/
-│   └── workflows/           # Workflows GitHub Actions
-├── docs/                    # Documentation du projet
-├── kubernetes-manifests/    # Manifestes Kubernetes
-├── kustomize/
-│   ├── base/                 # Ressources Kubernetes de base
-│   ├── components/           # Composants de personnalisation
-│   └── tests/                # Scénarios de validation
+plateforme-devsecops/
+├── Jenkinsfile              # Pipeline CI
+├── Jenkinsfile.cd           # Pipeline CD
+├── .trivyignore.yaml        # Exceptions Trivy justifiées et datées
+├── ci/                      # Scripts des verrous (Trivy, Quality Gate) et des accès au cluster
+├── cluster/                 # Configuration du cluster : namespaces, RBAC, pare-feu,
+│   ├── registre/            #   registre privé
+│   └── metallb/             #   répartiteur de charge
+├── release/                 # Manifestes de l'application (projet d'origine, images du registre privé)
+├── deploy/preprod/          # Surcouche Kustomize de la préproduction
+├── cd-rapports/             # Manifestes de la préproduction prêts à déployer
+├── helm-chart/              # Chart Helm du projet d'origine (référence)
+├── kubernetes-manifests/    # Manifestes d'origine, un fichier par service (référence)
+├── kustomize/               # Configuration Kustomize d'origine (référence)
 ├── protos/                  # Descriptions Protocol Buffers
-├── src/                     # Code source des microservices
-└── README.md
+├── src/                     # Code source et tests des 11 microservices
+└── docs/                    # Documentation
 ```
 
-## Prérequis
-
-Pour travailler sur le projet, les outils suivants sont nécessaires :
-
-- Git pour la gestion du code source.
-- Docker Engine pour la construction des images.
-- Jenkins pour l'automatisation du pipeline.
-- SonarQube pour l'analyse de qualité.
-- Trivy pour l'analyse de sécurité.
-- Kubernetes pour l'orchestration des conteneurs.
-- kubectl pour administrer le cluster.
-- Kustomize pour gérer les manifestes Kubernetes.
-
-## Vérification de la configuration Kubernetes
-
-La configuration Kustomize peut être générée avec la commande suivante :
-
-```bash
-kubectl kustomize kustomize/
-```
-
-Cette commande permet de vérifier la génération des ressources Kubernetes avant leur déploiement.
-
-Le déploiement sur le cluster sera effectué après la configuration du registre privé local et des références d'images correspondantes.
-
-Pour les étapes détaillées de préparation de l'environnement et de déploiement, consulter le [guide de développement](docs/development-guide.md).
+Les rapports des pipelines (Trivy, ZAP, manifestes déployés) ne sont pas versionnés : ils sont archivés par Jenkins avec chaque build (onglet **Artefacts**).
 
 ## Documentation
 
@@ -137,6 +177,9 @@ Pour les étapes détaillées de préparation de l'environnement et de déploiem
 - [Exigences du projet](docs/product-requirements.md)
 - [Configuration Kustomize](kustomize/README.md)
 - [Ajout d'un microservice](docs/adding-new-microservice.md)
+- [Configuration du cluster](cluster/README.md)
+- [Registre privé](cluster/registre/README.md)
+- [MetalLB](cluster/metallb/README.md)
 - [Workflows GitHub Actions](.github/workflows/README.md)
 
 ## Captures d'écran
